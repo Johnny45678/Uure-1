@@ -163,7 +163,7 @@ export function ReportsTable() {
                 <SelectValue placeholder="All Executors" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Executors</SelectItem>
+                <SelectItem value="all">All Executors</SelectItem>
                 {uniqueExecutors.map(executor => (
                   <SelectItem key={executor} value={executor}>{executor}</SelectItem>
                 ))}
@@ -175,7 +175,7 @@ export function ReportsTable() {
                 <SelectValue placeholder="All Places" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Places</SelectItem>
+                <SelectItem value="all">All Places</SelectItem>
                 {uniquePlaces.map(place => (
                   <SelectItem key={place} value={place}>{place}</SelectItem>
                 ))}
