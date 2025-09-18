@@ -1,0 +1,132 @@
+import { type User, type InsertUser, type Report, type InsertReport, type ReportStats } from "@shared/schema";
+import { randomUUID } from "crypto";
+import { writeFileSync, readFileSync, existsSync } from "fs";
+import session from "express-session";
+import createMemoryStore from "memorystore";
+
+const MemoryStore = createMemoryStore(session);
+
+export interface IStorage {
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  
+  createReport(report: InsertReport): Promise<Report>;
+  getReports(limit?: number): Promise<Report[]>;
+  getStats(): Promise<ReportStats>;
+  
+  sessionStore: session.Store;
+}
+
+export class MemStorage implements IStorage {
+  private users: Map<string, User>;
+  private reports: Report[] = [];
+  private readonly REPORTS_FILE = 'reports.json';
+  private readonly MAX_REPORTS = 500;
+  
+  public sessionStore: session.Store;
+
+  constructor() {
+    this.users = new Map();
+    this.sessionStore = new MemoryStore({
+      checkPeriod: 86400000,
+    });
+    
+    // Load existing reports from file
+    this.loadReportsFromFile();
+  }
+
+  private loadReportsFromFile() {
+    try {
+      if (existsSync(this.REPORTS_FILE)) {
+        const data = readFileSync(this.REPORTS_FILE, 'utf-8');
+        this.reports = JSON.parse(data).map((report: any) => ({
+          ...report,
+          time: new Date(report.time),
+          createdAt: new Date(report.createdAt),
+        }));
+      }
+    } catch (error) {
+      console.error('Error loading reports from file:', error);
+    }
+  }
+
+  private saveReportsToFile() {
+    try {
+      writeFileSync(this.REPORTS_FILE, JSON.stringify(this.reports, null, 2));
+    } catch (error) {
+      console.error('Error saving reports to file:', error);
+    }
+  }
+
+  async getUser(id: string): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      (user) => user.username === username,
+    );
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = randomUUID();
+    const user: User = { ...insertUser, id };
+    this.users.set(id, user);
+    return user;
+  }
+
+  async createReport(insertReport: InsertReport): Promise<Report> {
+    const id = randomUUID();
+    const report: Report = {
+      ...insertReport,
+      id,
+      createdAt: new Date(),
+    };
+
+    // Add to beginning of array
+    this.reports.unshift(report);
+    
+    // Keep only last 500 reports
+    if (this.reports.length > this.MAX_REPORTS) {
+      this.reports = this.reports.slice(0, this.MAX_REPORTS);
+    }
+    
+    // Save to file
+    this.saveReportsToFile();
+    
+    return report;
+  }
+
+  async getReports(limit?: number): Promise<Report[]> {
+    if (limit) {
+      return this.reports.slice(0, limit);
+    }
+    return [...this.reports];
+  }
+
+  async getStats(): Promise<ReportStats> {
+    const totalReports = this.reports.length;
+    const uniquePlayers = new Set(this.reports.map(r => r.playerName)).size;
+    
+    // Most common executor
+    const executorCounts = this.reports.reduce((acc, report) => {
+      acc[report.executor] = (acc[report.executor] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    
+    const topExecutor = Object.entries(executorCounts)
+      .sort(([,a], [,b]) => b - a)[0]?.[0] || 'None';
+    
+    const recentPlace = this.reports[0]?.placeName || 'None';
+    
+    return {
+      totalReports,
+      uniquePlayers,
+      topExecutor,
+      recentPlace,
+    };
+  }
+}
+
+export const storage = new MemStorage();

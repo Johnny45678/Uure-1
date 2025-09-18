@@ -1,0 +1,242 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Report } from "@shared/schema";
+import { useMemo, useRef, useEffect } from "react";
+
+declare global {
+  interface Window {
+    Chart: any;
+  }
+}
+
+export function Charts() {
+  const { data: reports, isLoading } = useQuery<Report[]>({
+    queryKey: ["/api/reports"],
+    refetchInterval: 30000,
+  });
+
+  const executorChartRef = useRef<HTMLCanvasElement>(null);
+  const hourlyChartRef = useRef<HTMLCanvasElement>(null);
+  const executorChartInstance = useRef<any>(null);
+  const hourlyChartInstance = useRef<any>(null);
+
+  const executorData = useMemo(() => {
+    if (!reports) return { labels: [], data: [], colors: [] };
+
+    const executorCounts = reports.reduce((acc, report) => {
+      acc[report.executor] = (acc[report.executor] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    const sorted = Object.entries(executorCounts)
+      .sort(([,a], [,b]) => b - a)
+      .slice(0, 8); // Top 8 executors
+
+    const colors = [
+      '#8B5CF6', '#10B981', '#3B82F6', '#F59E0B',
+      '#EF4444', '#6366F1', '#EC4899', '#14B8A6'
+    ];
+
+    return {
+      labels: sorted.map(([name]) => name),
+      data: sorted.map(([,count]) => count),
+      colors: colors.slice(0, sorted.length),
+    };
+  }, [reports]);
+
+  const hourlyData = useMemo(() => {
+    if (!reports) return { labels: [], data: [] };
+
+    const now = new Date();
+    const hours = Array.from({ length: 24 }, (_, i) => {
+      const hour = new Date(now);
+      hour.setHours(now.getHours() - (23 - i), 0, 0, 0);
+      return hour;
+    });
+
+    const hourlyCounts = hours.map(hour => {
+      const nextHour = new Date(hour);
+      nextHour.setHours(hour.getHours() + 1);
+      
+      return reports.filter(report => {
+        const reportTime = new Date(report.time);
+        return reportTime >= hour && reportTime < nextHour;
+      }).length;
+    });
+
+    return {
+      labels: hours.map(hour => hour.toLocaleTimeString('en-US', { 
+        hour: 'numeric', 
+        hour12: true 
+      })),
+      data: hourlyCounts,
+    };
+  }, [reports]);
+
+  useEffect(() => {
+    // Load Chart.js dynamically
+    if (typeof window !== 'undefined' && !window.Chart) {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+      script.onload = () => {
+        // Charts will be created when this effect runs again
+      };
+      document.head.appendChild(script);
+      return;
+    }
+
+    if (!window.Chart || !executorChartRef.current || !hourlyChartRef.current) return;
+
+    // Destroy existing charts
+    if (executorChartInstance.current) {
+      executorChartInstance.current.destroy();
+    }
+    if (hourlyChartInstance.current) {
+      hourlyChartInstance.current.destroy();
+    }
+
+    // Create executor pie chart
+    if (executorData.labels.length > 0) {
+      executorChartInstance.current = new window.Chart(executorChartRef.current, {
+        type: 'doughnut',
+        data: {
+          labels: executorData.labels,
+          datasets: [{
+            data: executorData.data,
+            backgroundColor: executorData.colors,
+            borderWidth: 0,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: false,
+            },
+          },
+        }
+      });
+    }
+
+    // Create hourly line chart
+    if (hourlyData.labels.length > 0) {
+      hourlyChartInstance.current = new window.Chart(hourlyChartRef.current, {
+        type: 'line',
+        data: {
+          labels: hourlyData.labels,
+          datasets: [{
+            label: 'Reports',
+            data: hourlyData.data,
+            borderColor: '#3B82F6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            tension: 0.4,
+            fill: true,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: false,
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                stepSize: 1,
+              },
+            },
+          },
+        }
+      });
+    }
+
+    return () => {
+      if (executorChartInstance.current) {
+        executorChartInstance.current.destroy();
+      }
+      if (hourlyChartInstance.current) {
+        hourlyChartInstance.current.destroy();
+      }
+    };
+  }, [executorData, hourlyData]);
+
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Executor Distribution</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-64 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Reports per Hour (Last 24h)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-64 w-full" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Executor Chart */}
+      <Card data-testid="executor-chart">
+        <CardHeader>
+          <CardTitle>Executor Distribution</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="relative h-64 mb-4">
+            <canvas ref={executorChartRef}></canvas>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            {executorData.labels.slice(0, 4).map((label, index) => {
+              const percentage = Math.round((executorData.data[index] / executorData.data.reduce((a, b) => a + b, 0)) * 100);
+              return (
+                <div key={label} className="flex items-center space-x-2" data-testid={`executor-legend-${index}`}>
+                  <div 
+                    className="w-3 h-3 rounded-full" 
+                    style={{ backgroundColor: executorData.colors[index] }}
+                  ></div>
+                  <span className="text-sm text-muted-foreground">
+                    {label} ({percentage}%)
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Hourly Chart */}
+      <Card data-testid="hourly-chart">
+        <CardHeader>
+          <CardTitle>Reports per Hour (Last 24h)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="relative h-64 mb-4">
+            <canvas ref={hourlyChartRef}></canvas>
+          </div>
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">
+              Peak: {Math.max(...hourlyData.data)} reports
+            </span>
+            <span className="text-muted-foreground">
+              Average: {Math.round(hourlyData.data.reduce((a, b) => a + b, 0) / 24)} reports/hour
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
