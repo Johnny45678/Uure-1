@@ -24,14 +24,13 @@ export default function UserDetailPage() {
     
     // Normalize userId parameter for robust comparison
     const normalizedUserId = String(userId).trim();
-    const filtered = allReports.filter(report => 
-      String(report.userId).trim() === normalizedUserId
-    );
-    
-    // Debug logging in development only
-    if (import.meta.env.DEV && filtered.length === 0 && allReports.length > 0) {
-      console.warn(`No reports found for userId: "${userId}". Available userIds:`, allReports.map(r => r.userId));
-    }
+    const filtered = allReports.filter(report => {
+      const reportUserId = String(report.userId).trim();
+      // Try multiple matching strategies
+      return reportUserId === normalizedUserId || 
+             reportUserId === userId ||  // Direct comparison without normalization
+             String(report.userId) === String(userId); // Type coercion comparison
+    });
     
     return filtered.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
   }, [allReports, userId]);
