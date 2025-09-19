@@ -173,6 +173,47 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // DELETE /api/data/clear endpoint - Clear all data
+  app.delete("/api/data/clear", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      console.log('[API] Data clear requested by user:', req.user?.username);
+      
+      // Get current stats before clearing
+      const statsBefore = await storage.getStats();
+      console.log('[API] Data before clearing:', statsBefore);
+      
+      // Clear all data
+      await storage.clearAllData();
+      
+      // Broadcast data clear event to all connected WebSocket clients
+      const connectedClients = Array.from(wss.clients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[WEBSOCKET] Broadcasting data clear event to', connectedClients.length, 'connected clients');
+      
+      connectedClients.forEach(client => {
+        client.send(JSON.stringify({
+          type: 'DATA_CLEARED',
+          data: {
+            clearedAt: new Date().toISOString(),
+            previousStats: statsBefore
+          }
+        }));
+      });
+      
+      res.json({ 
+        message: 'All data cleared successfully',
+        clearedAt: new Date().toISOString(),
+        previousStats: statsBefore
+      });
+    } catch (error) {
+      console.error('[API] Error clearing data:', error);
+      res.status(500).json({ message: 'Failed to clear data' });
+    }
+  });
+
   const httpServer = createServer(app);
   
   // Setup WebSocket server

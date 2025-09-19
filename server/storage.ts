@@ -15,6 +15,11 @@ export interface IStorage {
   getReports(limit?: number): Promise<Report[]>;
   getStats(): Promise<ReportStats>;
   
+  clearAllData(): Promise<void>;
+  clearReports(): Promise<void>;
+  clearUsers(): Promise<void>;
+  clearSessions(): Promise<void>;
+  
   sessionStore: session.Store;
 }
 
@@ -186,6 +191,42 @@ export class MemStorage implements IStorage {
       topExecutor,
       recentPlace,
     };
+  }
+
+  async clearAllData(): Promise<void> {
+    console.log('[STORAGE] Clearing all data (reports, users, sessions)');
+    await this.clearReports();
+    await this.clearUsers();
+    await this.clearSessions();
+    console.log('[STORAGE] All data cleared successfully');
+  }
+
+  async clearReports(): Promise<void> {
+    console.log(`[STORAGE] Clearing ${this.reports.length} reports from memory and file`);
+    this.reports = [];
+    this.saveReportsToFile();
+    console.log('[STORAGE] Reports cleared');
+  }
+
+  async clearUsers(): Promise<void> {
+    console.log(`[STORAGE] Clearing ${this.users.size} users from memory`);
+    this.users.clear();
+    console.log('[STORAGE] Users cleared');
+  }
+
+  async clearSessions(): Promise<void> {
+    console.log('[STORAGE] Clearing session data');
+    return new Promise((resolve, reject) => {
+      this.sessionStore.clear((err) => {
+        if (err) {
+          console.error('[STORAGE] Error clearing sessions:', err);
+          reject(err);
+        } else {
+          console.log('[STORAGE] Sessions cleared');
+          resolve();
+        }
+      });
+    });
   }
 }
 
