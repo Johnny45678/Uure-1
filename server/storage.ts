@@ -217,15 +217,21 @@ export class MemStorage implements IStorage {
   async clearSessions(): Promise<void> {
     console.log('[STORAGE] Clearing session data');
     return new Promise((resolve, reject) => {
-      this.sessionStore.clear((err) => {
-        if (err) {
-          console.error('[STORAGE] Error clearing sessions:', err);
-          reject(err);
-        } else {
-          console.log('[STORAGE] Sessions cleared');
-          resolve();
-        }
-      });
+      // Check if clear method exists before calling it
+      if (typeof this.sessionStore.clear === 'function') {
+        this.sessionStore.clear((err) => {
+          if (err) {
+            console.error('[STORAGE] Error clearing sessions:', err);
+            reject(err);
+          } else {
+            console.log('[STORAGE] Sessions cleared');
+            resolve();
+          }
+        });
+      } else {
+        console.log('[STORAGE] Session store does not support clear operation');
+        resolve();
+      }
     });
   }
 }

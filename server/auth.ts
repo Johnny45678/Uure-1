@@ -41,7 +41,7 @@ export function setupAuth(app: Express) {
     store: storage.sessionStore,
   };
 
-  app.set("trust proxy", 1);
+  // Trust proxy setting is configured in index.ts - avoid duplicate configuration
   app.use(session(sessionSettings));
   app.use(passport.initialize());
   app.use(passport.session());

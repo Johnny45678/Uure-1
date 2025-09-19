@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Report } from "@shared/schema";
+import { useAuth } from "./use-auth";
 
 interface SocketContextType {
   connectionStatus: boolean;
@@ -12,15 +13,45 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [connectionStatus, setConnectionStatus] = useState(false);
   const [lastReport, setLastReport] = useState<Report | null>(null);
   const [socket, setSocket] = useState<WebSocket | null>(null);
+  const { user } = useAuth();
 
   useEffect(() => {
+    // Only connect WebSocket if user is authenticated
+    if (!user) {
+      setConnectionStatus(false);
+      if (socket) {
+        socket.close();
+        setSocket(null);
+      }
+      return;
+    }
+
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
     
+    // Get session cookie for WebSocket authentication
+    const getSessionToken = () => {
+      const cookies = document.cookie.split(';');
+      for (let cookie of cookies) {
+        const [name, value] = cookie.trim().split('=');
+        if (name === 'connect.sid') {
+          return decodeURIComponent(value);
+        }
+      }
+      return null;
+    };
+
+    const sessionToken = getSessionToken();
+    if (!sessionToken) {
+      console.error('No session token found for WebSocket authentication');
+      setConnectionStatus(false);
+      return;
+    }
+
+    const wsUrl = `${protocol}//${window.location.host}/ws?sessionToken=${encodeURIComponent(sessionToken)}`;
     const ws = new WebSocket(wsUrl);
     
     ws.onopen = () => {
-      console.log('WebSocket connected');
+      console.log('WebSocket connected with authentication');
       setConnectionStatus(true);
     };
     
@@ -33,15 +64,22 @@ export function SocketProvider({ children }: { children: ReactNode }) {
             time: new Date(message.data.time),
             createdAt: new Date(message.data.createdAt),
           });
+        } else if (message.type === 'DATA_CLEARED') {
+          setLastReport(null);
+          console.log('Data cleared event received');
         }
       } catch (error) {
         console.error('Error parsing WebSocket message:', error);
       }
     };
     
-    ws.onclose = () => {
-      console.log('WebSocket disconnected');
+    ws.onclose = (event) => {
+      console.log('WebSocket disconnected:', event.code, event.reason);
       setConnectionStatus(false);
+      
+      if (event.code === 1008) {
+        console.error('WebSocket authentication failed');
+      }
     };
     
     ws.onerror = (error) => {
@@ -54,7 +92,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     return () => {
       ws.close();
     };
-  }, []);
+  }, [user]); // Re-run effect when user authentication status changes
 
   return (
     <SocketContext.Provider value={{ connectionStatus, lastReport }}>

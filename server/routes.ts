@@ -5,90 +5,203 @@ import { storage } from "./storage";
 import { setupAuth } from "./auth";
 import { insertReportSchema } from "@shared/schema";
 import { z } from "zod";
+import { randomBytes, timingSafeEqual } from "crypto";
+import { parse as parseUrl } from "url";
+import { unsign } from "cookie-signature";
 
-// Secure token handling - no hardcoded defaults in production
-const AUTH_TOKEN = (() => {
-  if (process.env.AUTH_TOKEN) return process.env.AUTH_TOKEN;
-  if (process.env.NODE_ENV === 'development') {
-    const devToken = "dev-" + Math.random().toString(36).substring(2, 15);
-    console.log(`[DEV] Using generated AUTH_TOKEN: ${devToken}`);
-    return devToken;
+// Secure token management with expiration
+interface TokenInfo {
+  token: string;
+  expiresAt: number;
+  createdAt: number;
+}
+
+class SecureTokenManager {
+  private validTokens: Map<string, TokenInfo> = new Map();
+  private readonly TOKEN_LIFETIME = 24 * 60 * 60 * 1000; // 24 hours
+  
+  constructor() {
+    // Initialize with environment token if provided
+    if (process.env.AUTH_TOKEN) {
+      this.addToken(process.env.AUTH_TOKEN, true); // Permanent token for env var
+    } else if (process.env.NODE_ENV === 'development') {
+      // Generate a secure development token
+      const devToken = this.generateSecureToken();
+      this.addToken(devToken, false);
+      console.log(`[DEV] Generated secure AUTH_TOKEN: ${devToken}`);
+    } else {
+      throw new Error('AUTH_TOKEN environment variable is required in production');
+    }
+    
+    // Clean up expired tokens every hour
+    setInterval(() => this.cleanupExpiredTokens(), 60 * 60 * 1000);
   }
-  throw new Error('AUTH_TOKEN environment variable is required in production');
-})();
+  
+  private generateSecureToken(): string {
+    return randomBytes(32).toString('hex');
+  }
+  
+  private addToken(token: string, permanent: boolean = false): void {
+    const now = Date.now();
+    this.validTokens.set(token, {
+      token,
+      expiresAt: permanent ? Number.MAX_SAFE_INTEGER : now + this.TOKEN_LIFETIME,
+      createdAt: now
+    });
+  }
+  
+  private cleanupExpiredTokens(): void {
+    const now = Date.now();
+    let removedCount = 0;
+    
+    const entries = Array.from(this.validTokens.entries());
+    for (const [token, info] of entries) {
+      if (info.expiresAt < now) {
+        this.validTokens.delete(token);
+        removedCount++;
+      }
+    }
+    
+    if (removedCount > 0) {
+      console.log(`[AUTH] Cleaned up ${removedCount} expired tokens`);
+    }
+  }
+  
+  public isValidToken(providedToken: string): boolean {
+    if (!providedToken || typeof providedToken !== 'string') {
+      return false;
+    }
+    
+    const now = Date.now();
+    
+    const entries = Array.from(this.validTokens.entries());
+    for (const [storedToken, info] of entries) {
+      if (info.expiresAt > now) {
+        // Use timing-safe comparison to prevent timing attacks
+        try {
+          if (providedToken.length === storedToken.length && 
+              timingSafeEqual(Buffer.from(providedToken), Buffer.from(storedToken))) {
+            return true;
+          }
+        } catch (error) {
+          // Buffer creation failed, tokens are different lengths or invalid
+          continue;
+        }
+      }
+    }
+    
+    return false;
+  }
+  
+  public generateNewToken(): string {
+    const newToken = this.generateSecureToken();
+    this.addToken(newToken, false);
+    return newToken;
+  }
+  
+  public getActiveTokensCount(): number {
+    const now = Date.now();
+    return Array.from(this.validTokens.values()).filter(info => info.expiresAt > now).length;
+  }
+}
 
-const LEGACY_TOKENS = process.env.LEGACY_TOKENS?.split(',') || 
-  (process.env.NODE_ENV === 'development' ? ["23"] : []); // Allow "23" only in development
+const tokenManager = new SecureTokenManager();
 
 export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
 
-  // Middleware to verify X-Auth-Token
-  function verifyAuthToken(req: any, res: any, next: any) {
-    const token = req.headers['x-auth-token'];
-    const validTokens = [AUTH_TOKEN, ...LEGACY_TOKENS];
-    if (!token || !validTokens.includes(token)) {
-      return res.status(401).json({ message: 'Invalid or missing X-Auth-Token' });
+  // Rate limiting for API endpoints
+  const apiRequestCounts = new Map<string, { count: number; resetTime: number }>();
+  const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
+  const RATE_LIMIT_MAX_REQUESTS = 100; // 100 requests per minute per IP
+  
+  function rateLimitMiddleware(req: any, res: any, next: any) {
+    const clientIP = getRealClientIP(req);
+    const now = Date.now();
+    
+    const requestInfo = apiRequestCounts.get(clientIP);
+    
+    if (!requestInfo || now > requestInfo.resetTime) {
+      // Reset or initialize rate limit for this IP
+      apiRequestCounts.set(clientIP, {
+        count: 1,
+        resetTime: now + RATE_LIMIT_WINDOW
+      });
+      return next();
     }
+    
+    if (requestInfo.count >= RATE_LIMIT_MAX_REQUESTS) {
+      console.log(`[RATE_LIMIT] IP ${clientIP} exceeded rate limit (${requestInfo.count} requests)`);
+      return res.status(429).json({ 
+        message: 'Rate limit exceeded. Too many requests.',
+        retryAfter: Math.ceil((requestInfo.resetTime - now) / 1000)
+      });
+    }
+    
+    requestInfo.count++;
     next();
   }
 
-  // Helper function to get real client IP
-  function getRealClientIP(req: any): string {
-    // Safely get header value (can be string or string[])
-    const getHeader = (headerName: string): string | undefined => {
-      const header = req.headers[headerName];
-      if (Array.isArray(header)) {
-        return header[0]?.trim();
-      }
-      return typeof header === 'string' ? header.trim() : undefined;
-    };
+  // Middleware to verify X-Auth-Token
+  function verifyAuthToken(req: any, res: any, next: any) {
+    const token = req.headers['x-auth-token'];
     
-    // Basic IP validation (IPv4 and IPv6)
+    if (!tokenManager.isValidToken(token)) {
+      console.log(`[AUTH] Authentication failed for IP: ${getRealClientIP(req)}, token: ${token ? '[PRESENT]' : '[MISSING]'}`);
+      return res.status(401).json({ message: 'Invalid or missing X-Auth-Token' });
+    }
+    
+    next();
+  }
+
+  // Helper function to get real client IP with security hardening
+  function getRealClientIP(req: any): string {
+    // Secure IP validation (IPv4 and IPv6) with IPv4-mapped IPv6 support
     const isValidIP = (ip: string): boolean => {
-      const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
-      const ipv6Regex = /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^::1$|^::$/;
+      if (!ip || typeof ip !== 'string') return false;
+      
+      // IPv4 validation - each octet must be 0-255
+      const ipv4Regex = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+      
+      // Enhanced IPv6 validation with IPv4-mapped addresses (::ffff:127.0.0.1)
+      const ipv6Regex = /^(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^::1$|^::$|^(?:[0-9a-fA-F]{1,4}:){1,7}::?$|^::(?:[0-9a-fA-F]{1,4}:){1,6}[0-9a-fA-F]{1,4}$|^::ffff:(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+      
       return ipv4Regex.test(ip) || ipv6Regex.test(ip);
     };
     
-    // Check for forwarded IP in common headers
-    const xForwardedFor = getHeader('x-forwarded-for');
-    const xRealIP = getHeader('x-real-ip');
-    const cfConnectingIP = getHeader('cf-connecting-ip'); // Cloudflare
-    
-    if (xForwardedFor) {
-      // X-Forwarded-For can contain multiple IPs, take the first one
-      const firstIP = xForwardedFor.split(',')[0]?.trim();
-      if (firstIP && isValidIP(firstIP)) {
-        return firstIP;
+    // Normalize IPv4-mapped IPv6 addresses to IPv4
+    const normalizeIP = (ip: string): string => {
+      if (ip.startsWith('::ffff:')) {
+        const ipv4Part = ip.substring(7);
+        if (/^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/.test(ipv4Part)) {
+          return ipv4Part;
+        }
       }
-    }
+      return ip;
+    };
     
-    if (xRealIP && isValidIP(xRealIP)) {
-      return xRealIP;
-    }
-    
-    if (cfConnectingIP && isValidIP(cfConnectingIP)) {
-      return cfConnectingIP;
-    }
-    
-    // Use Express req.ip if available (respects trust proxy setting)
+    // Simplified: rely on Express req.ip which already handles proxy trust configuration
     if (req.ip && isValidIP(req.ip)) {
-      return req.ip;
+      const normalizedIP = normalizeIP(req.ip);
+      console.log(`[SECURITY] Using Express req.ip: ${normalizedIP}`);
+      return normalizedIP;
     }
     
     // Fallback to connection remote address
     const remoteAddr = req.connection?.remoteAddress || req.socket?.remoteAddress;
     if (remoteAddr && isValidIP(remoteAddr)) {
-      return remoteAddr;
+      const normalizedIP = normalizeIP(remoteAddr);
+      console.log(`[SECURITY] Using connection remote address: ${normalizedIP}`);
+      return normalizedIP;
     }
     
+    console.log('[SECURITY] No valid IP found, returning Unknown');
     return 'Unknown';
   }
 
-  // POST /api/report endpoint
-  app.post("/api/report", verifyAuthToken, async (req, res) => {
+  // POST /api/report endpoint with rate limiting
+  app.post("/api/report", rateLimitMiddleware, verifyAuthToken, async (req, res) => {
     try {
       console.log('[REPORT] Received report submission:', {
         ip: getRealClientIP(req),
@@ -122,14 +235,22 @@ export function registerRoutes(app: Express): Server {
         isDuplicate: report.executionCount > 1
       });
       
-      // Broadcast to all connected WebSocket clients
-      const connectedClients = Array.from(wss.clients).filter(client => client.readyState === WebSocket.OPEN);
-      console.log('[WEBSOCKET] Broadcasting to', connectedClients.length, 'connected clients');
+      // Broadcast to authenticated WebSocket clients with redacted sensitive data
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[WEBSOCKET] Broadcasting to', connectedClients.length, 'authenticated clients');
+      
+      // Create sanitized report data for broadcast (remove sensitive fields)
+      const sanitizedReport = {
+        ...report,
+        publicIp: '[REDACTED]', // Hide IP address from broadcasts
+        // Keep userId but could be redacted based on requirements
+        // userId: '[REDACTED]',
+      };
       
       connectedClients.forEach(client => {
         client.send(JSON.stringify({
           type: 'NEW_REPORT',
-          data: report
+          data: sanitizedReport
         }));
       });
       
@@ -173,6 +294,51 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // POST /api/auth/token/generate - Generate new API token (admin only)
+  app.post("/api/auth/token/generate", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const newToken = tokenManager.generateNewToken();
+      const activeTokens = tokenManager.getActiveTokensCount();
+      
+      console.log(`[AUTH] New token generated by user: ${req.user?.username}, active tokens: ${activeTokens}`);
+      
+      res.json({ 
+        token: newToken,
+        expiresIn: '24 hours',
+        activeTokens,
+        message: 'New API token generated successfully'
+      });
+    } catch (error) {
+      console.error('[AUTH] Error generating token:', error);
+      res.status(500).json({ message: 'Failed to generate token' });
+    }
+  });
+
+  // GET /api/auth/token/info - Get token information (admin only)
+  app.get("/api/auth/token/info", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const activeTokens = tokenManager.getActiveTokensCount();
+      
+      res.json({
+        activeTokens,
+        tokenLifetime: '24 hours',
+        rateLimitWindow: '1 minute',
+        rateLimitMaxRequests: 100
+      });
+    } catch (error) {
+      console.error('[AUTH] Error getting token info:', error);
+      res.status(500).json({ message: 'Failed to get token information' });
+    }
+  });
+
   // DELETE /api/data/clear endpoint - Clear all data
   app.delete("/api/data/clear", async (req, res) => {
     if (!req.isAuthenticated()) {
@@ -189,9 +355,9 @@ export function registerRoutes(app: Express): Server {
       // Clear all data
       await storage.clearAllData();
       
-      // Broadcast data clear event to all connected WebSocket clients
-      const connectedClients = Array.from(wss.clients).filter(client => client.readyState === WebSocket.OPEN);
-      console.log('[WEBSOCKET] Broadcasting data clear event to', connectedClients.length, 'connected clients');
+      // Broadcast data clear event to authenticated WebSocket clients only
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[WEBSOCKET] Broadcasting data clear event to', connectedClients.length, 'authenticated clients');
       
       connectedClients.forEach(client => {
         client.send(JSON.stringify({
@@ -216,23 +382,119 @@ export function registerRoutes(app: Express): Server {
 
   const httpServer = createServer(app);
   
-  // Setup WebSocket server
+  // Helper function to extract session ID from signed cookie
+  function extractSessionId(signedCookie: string, secret: string): string | null {
+    try {
+      // Handle signed cookies (format: "s:<sessionId>.<signature>")
+      if (signedCookie.startsWith('s:')) {
+        const unsigned = unsign(signedCookie.slice(2), secret);
+        if (unsigned === false) {
+          console.log('[WEBSOCKET] Invalid signed cookie signature');
+          return null;
+        }
+        return unsigned;
+      }
+      
+      // Handle unsigned cookies (raw session ID)
+      return signedCookie;
+    } catch (error) {
+      console.error('[WEBSOCKET] Error extracting session ID:', error);
+      return null;
+    }
+  }
+
+  // Authenticated WebSocket clients storage
+  const authenticatedClients = new Set<WebSocket>();
+
+  // Setup secure WebSocket server with authentication
   const wss = new WebSocketServer({ 
     server: httpServer, 
-    path: '/ws' 
+    path: '/ws',
+    verifyClient: (info: { req: any }) => {
+      // Parse the request URL to get query parameters
+      const url = parseUrl(info.req.url || '', true);
+      const sessionToken = url.query.sessionToken as string;
+      
+      if (!sessionToken) {
+        console.log('[WEBSOCKET] Connection rejected: Missing session token');
+        return false;
+      }
+      
+      // Store the session token for later verification
+      (info.req as any).sessionToken = sessionToken;
+      return true;
+    }
   });
 
-  wss.on('connection', (ws) => {
-    console.log('Client connected to WebSocket');
+  wss.on('connection', async (ws, req) => {
+    console.log('[WEBSOCKET] Client attempting connection');
     
-    ws.on('close', () => {
-      console.log('Client disconnected from WebSocket');
-    });
-    
-    ws.on('error', (error) => {
-      console.error('WebSocket error:', error);
-    });
+    try {
+      const signedSessionToken = (req as any).sessionToken;
+      
+      // Extract the raw session ID from the signed cookie
+      const sessionSecret = process.env.SESSION_SECRET;
+      if (!sessionSecret) {
+        console.error('[WEBSOCKET] SESSION_SECRET not configured');
+        ws.close(1011, 'Server configuration error');
+        return;
+      }
+      
+      const sessionId = extractSessionId(signedSessionToken, sessionSecret);
+      if (!sessionId) {
+        console.log('[WEBSOCKET] Connection rejected: Invalid session token format');
+        ws.close(1008, 'Invalid session token');
+        return;
+      }
+      
+      console.log('[WEBSOCKET] Extracted session ID for verification');
+      
+      // Verify session ID against session store
+      const isAuthenticated = await new Promise((resolve) => {
+        (storage.sessionStore as any).get(sessionId, (err: any, session: any) => {
+          if (err) {
+            console.error('[WEBSOCKET] Session store error:', err);
+            resolve(false);
+          } else if (!session) {
+            console.log('[WEBSOCKET] Session not found or expired');
+            resolve(false);
+          } else if (!session.passport?.user) {
+            console.log('[WEBSOCKET] Session found but no authenticated user');
+            resolve(false);
+          } else {
+            console.log('[WEBSOCKET] Valid authenticated session found');
+            resolve(true);
+          }
+        });
+      });
+      
+      if (!isAuthenticated) {
+        console.log('[WEBSOCKET] Connection rejected: Invalid or expired session');
+        ws.close(1008, 'Authentication required');
+        return;
+      }
+      
+      console.log('[WEBSOCKET] Authenticated client connected');
+      authenticatedClients.add(ws);
+      
+      ws.on('close', () => {
+        console.log('[WEBSOCKET] Authenticated client disconnected');
+        authenticatedClients.delete(ws);
+      });
+      
+      ws.on('error', (error) => {
+        console.error('[WEBSOCKET] Client error:', error);
+        authenticatedClients.delete(ws);
+      });
+      
+    } catch (error) {
+      console.error('[WEBSOCKET] Authentication error:', error);
+      ws.close(1011, 'Authentication error');
+    }
   });
 
+  // Store authenticated clients reference for access from other parts of the application
+  (httpServer as any).authenticatedWebSocketClients = authenticatedClients;
+  
   return httpServer;
 }

@@ -3,6 +3,19 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
+
+// Configure trust proxy for secure IP detection
+// In production, configure this to trust only known proxies/load balancers
+// For development, trust first proxy (common for local development with reverse proxy)
+if (process.env.NODE_ENV === 'production') {
+  // Production: Only trust specific proxy IPs or disable trust proxy entirely
+  // This should be configured based on your deployment environment
+  app.set('trust proxy', false); // Conservative default - disable proxy trust
+} else {
+  // Development: Trust first proxy for local development
+  app.set('trust proxy', 1);
+}
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
