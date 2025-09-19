@@ -21,10 +21,69 @@ export function registerRoutes(app: Express): Server {
     next();
   }
 
+  // Helper function to get real client IP
+  function getRealClientIP(req: any): string {
+    // Safely get header value (can be string or string[])
+    const getHeader = (headerName: string): string | undefined => {
+      const header = req.headers[headerName];
+      if (Array.isArray(header)) {
+        return header[0]?.trim();
+      }
+      return typeof header === 'string' ? header.trim() : undefined;
+    };
+    
+    // Basic IP validation (IPv4 and IPv6)
+    const isValidIP = (ip: string): boolean => {
+      const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+      const ipv6Regex = /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^::1$|^::$/;
+      return ipv4Regex.test(ip) || ipv6Regex.test(ip);
+    };
+    
+    // Check for forwarded IP in common headers
+    const xForwardedFor = getHeader('x-forwarded-for');
+    const xRealIP = getHeader('x-real-ip');
+    const cfConnectingIP = getHeader('cf-connecting-ip'); // Cloudflare
+    
+    if (xForwardedFor) {
+      // X-Forwarded-For can contain multiple IPs, take the first one
+      const firstIP = xForwardedFor.split(',')[0]?.trim();
+      if (firstIP && isValidIP(firstIP)) {
+        return firstIP;
+      }
+    }
+    
+    if (xRealIP && isValidIP(xRealIP)) {
+      return xRealIP;
+    }
+    
+    if (cfConnectingIP && isValidIP(cfConnectingIP)) {
+      return cfConnectingIP;
+    }
+    
+    // Use Express req.ip if available (respects trust proxy setting)
+    if (req.ip && isValidIP(req.ip)) {
+      return req.ip;
+    }
+    
+    // Fallback to connection remote address
+    const remoteAddr = req.connection?.remoteAddress || req.socket?.remoteAddress;
+    if (remoteAddr && isValidIP(remoteAddr)) {
+      return remoteAddr;
+    }
+    
+    return 'Unknown';
+  }
+
   // POST /api/report endpoint
   app.post("/api/report", verifyAuthToken, async (req, res) => {
     try {
       const reportData = insertReportSchema.parse(req.body);
+      
+      // If publicIp is "Unknown" or missing, try to detect real IP
+      if (!reportData.publicIp || reportData.publicIp === "Unknown") {
+        reportData.publicIp = getRealClientIP(req);
+      }
+      
       const report = await storage.createReport(reportData);
       
       // Broadcast to all connected WebSocket clients

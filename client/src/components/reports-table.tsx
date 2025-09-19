@@ -54,8 +54,15 @@ export function ReportsTable() {
       let aVal: any = a[sortField];
       let bVal: any = b[sortField];
 
-      if (aVal instanceof Date) aVal = aVal.getTime();
-      if (bVal instanceof Date) bVal = bVal.getTime();
+      // Handle date fields properly (they might be strings after fetch)
+      if (sortField === "time" || sortField === "createdAt") {
+        aVal = new Date(aVal).getTime();
+        bVal = new Date(bVal).getTime();
+      } else if (aVal instanceof Date) {
+        aVal = aVal.getTime();
+      } else if (bVal instanceof Date) {
+        bVal = bVal.getTime();
+      }
 
       if (typeof aVal === "string") aVal = aVal.toLowerCase();
       if (typeof bVal === "string") bVal = bVal.toLowerCase();
@@ -163,7 +170,7 @@ export function ReportsTable() {
                 <SelectValue placeholder="All Executors" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Executors</SelectItem>
+                <SelectItem value="">All Executors</SelectItem>
                 {uniqueExecutors.map(executor => (
                   <SelectItem key={executor} value={executor}>{executor}</SelectItem>
                 ))}
@@ -175,7 +182,7 @@ export function ReportsTable() {
                 <SelectValue placeholder="All Places" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Places</SelectItem>
+                <SelectItem value="">All Places</SelectItem>
                 {uniquePlaces.map(place => (
                   <SelectItem key={place} value={place}>{place}</SelectItem>
                 ))}

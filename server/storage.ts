@@ -78,17 +78,17 @@ export class MemStorage implements IStorage {
   }
 
   async createReport(insertReport: InsertReport): Promise<Report> {
-    // Check for duplicate report within the last 10 minutes
+    // Check for duplicate report within the last 10 minutes using rolling window
     const timeThreshold = 10 * 60 * 1000; // 10 minutes in milliseconds
-    const now = new Date();
     
     const existingReport = this.reports.find(report => {
-      const timeDiff = now.getTime() - report.createdAt.getTime();
+      const timeDiff = insertReport.time.getTime() - report.time.getTime();
       return (
-        report.playerName === insertReport.playerName &&
+        report.userId === insertReport.userId &&
         report.placeId === insertReport.placeId &&
         report.executor === insertReport.executor &&
-        timeDiff <= timeThreshold
+        timeDiff <= timeThreshold &&
+        timeDiff >= 0 // Ensure current execution is after the previous one
       );
     });
 
@@ -134,12 +134,12 @@ export class MemStorage implements IStorage {
   }
 
   async getStats(): Promise<ReportStats> {
-    const totalReports = this.reports.length;
+    const totalReports = this.reports.reduce((sum, report) => sum + report.executionCount, 0);
     const uniquePlayers = new Set(this.reports.map(r => r.playerName)).size;
     
-    // Most common executor
+    // Most common executor by total executions
     const executorCounts = this.reports.reduce((acc, report) => {
-      acc[report.executor] = (acc[report.executor] || 0) + 1;
+      acc[report.executor] = (acc[report.executor] || 0) + report.executionCount;
       return acc;
     }, {} as Record<string, number>);
     
