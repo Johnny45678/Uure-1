@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,7 +19,7 @@ export function ReportsTable() {
   const [executorFilter, setExecutorFilter] = useState("__all__");
   const [placeFilter, setPlaceFilter] = useState("__all__");
   const [dateFilter, setDateFilter] = useState("");
-  const [sortField, setSortField] = useState<SortField>("createdAt");
+  const [sortField, setSortField] = useState<SortField>("time");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -49,8 +50,19 @@ export function ReportsTable() {
       return searchMatch && executorMatch && placeMatch && dateMatch;
     });
 
-    // Sort
-    filtered.sort((a, b) => {
+    // Deduplicate by userId - keep the most recent report for each user
+    const userReportsMap = new Map<string, Report>();
+    filtered.forEach(report => {
+      const existing = userReportsMap.get(report.userId);
+      if (!existing || new Date(report.time).getTime() > new Date(existing.time).getTime()) {
+        userReportsMap.set(report.userId, report);
+      }
+    });
+    
+    const deduplicatedReports = Array.from(userReportsMap.values());
+
+    // Sort deduplicated reports
+    deduplicatedReports.sort((a, b) => {
       let aVal: any = a[sortField];
       let bVal: any = b[sortField];
 
@@ -74,7 +86,7 @@ export function ReportsTable() {
       }
     });
 
-    return filtered;
+    return deduplicatedReports;
   }, [reports, search, executorFilter, placeFilter, dateFilter, sortField, sortDirection]);
 
   const paginatedReports = useMemo(() => {
@@ -235,7 +247,7 @@ export function ReportsTable() {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>Reports ({filteredAndSortedReports.length})</CardTitle>
+            <CardTitle>Unique Users ({filteredAndSortedReports.length})</CardTitle>
             <div className="flex items-center space-x-2 text-sm text-muted-foreground">
               <span>Auto-refresh:</span>
               <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
@@ -302,9 +314,13 @@ export function ReportsTable() {
                           <User className="h-4 w-4 text-primary" />
                         </div>
                         <div className="flex items-center space-x-2">
-                          <span className="font-medium text-foreground" data-testid="player-name">
+                          <Link 
+                            href={`/user/${report.userId}`}
+                            className="font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                            data-testid="player-name"
+                          >
                             {report.playerName}
-                          </span>
+                          </Link>
                           {report.executionCount > 1 && (
                             <Badge 
                               variant="outline" 
