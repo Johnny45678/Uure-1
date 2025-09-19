@@ -81,21 +81,45 @@ export class MemStorage implements IStorage {
     // Check for duplicate report within the last 10 minutes using rolling window
     const timeThreshold = 10 * 60 * 1000; // 10 minutes in milliseconds
     
+    console.log('[STORAGE] Looking for duplicates for:', {
+      userId: insertReport.userId,
+      placeId: insertReport.placeId,
+      executor: insertReport.executor,
+      time: insertReport.time.toISOString(),
+      totalReports: this.reports.length
+    });
+    
     const existingReport = this.reports.find(report => {
       const timeDiff = insertReport.time.getTime() - report.time.getTime();
-      return (
+      const isMatch = (
         report.userId === insertReport.userId &&
         report.placeId === insertReport.placeId &&
         report.executor === insertReport.executor &&
         timeDiff <= timeThreshold &&
         timeDiff >= 0 // Ensure current execution is after the previous one
       );
+      
+      if (isMatch) {
+        console.log('[STORAGE] Found duplicate match:', {
+          reportId: report.id,
+          currentCount: report.executionCount,
+          timeDiffMinutes: Math.round(timeDiff / (1000 * 60))
+        });
+      }
+      
+      return isMatch;
     });
 
     if (existingReport) {
       // Increment execution count for existing report
       existingReport.executionCount += 1;
       existingReport.time = insertReport.time; // Update to latest execution time
+      
+      console.log('[STORAGE] Incremented execution count:', {
+        reportId: existingReport.id,
+        newCount: existingReport.executionCount,
+        updatedTime: existingReport.time.toISOString()
+      });
       
       // Save to file
       this.saveReportsToFile();
@@ -110,6 +134,13 @@ export class MemStorage implements IStorage {
         executionCount: 1,
         createdAt: new Date(),
       };
+
+      console.log('[STORAGE] Creating new report:', {
+        id: report.id,
+        playerName: report.playerName,
+        userId: report.userId,
+        executor: report.executor
+      });
 
       // Add to beginning of array
       this.reports.unshift(report);

@@ -15,8 +15,8 @@ type SortDirection = "asc" | "desc";
 
 export function ReportsTable() {
   const [search, setSearch] = useState("");
-  const [executorFilter, setExecutorFilter] = useState("");
-  const [placeFilter, setPlaceFilter] = useState("");
+  const [executorFilter, setExecutorFilter] = useState("__all__");
+  const [placeFilter, setPlaceFilter] = useState("__all__");
   const [dateFilter, setDateFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -36,8 +36,8 @@ export function ReportsTable() {
         report.playerName.toLowerCase().includes(search.toLowerCase()) ||
         report.publicIp.includes(search);
       
-      const executorMatch = executorFilter === "" || report.executor === executorFilter;
-      const placeMatch = placeFilter === "" || report.placeName === placeFilter;
+      const executorMatch = executorFilter === "__all__" || report.executor === executorFilter;
+      const placeMatch = placeFilter === "__all__" || report.placeName === placeFilter;
       
       let dateMatch = true;
       if (dateFilter) {
@@ -170,7 +170,7 @@ export function ReportsTable() {
                 <SelectValue placeholder="All Executors" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Executors</SelectItem>
+                <SelectItem value="__all__">All Executors</SelectItem>
                 {uniqueExecutors.map(executor => (
                   <SelectItem key={executor} value={executor}>{executor}</SelectItem>
                 ))}
@@ -182,7 +182,7 @@ export function ReportsTable() {
                 <SelectValue placeholder="All Places" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Places</SelectItem>
+                <SelectItem value="__all__">All Places</SelectItem>
                 {uniquePlaces.map(place => (
                   <SelectItem key={place} value={place}>{place}</SelectItem>
                 ))}

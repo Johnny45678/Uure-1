@@ -77,28 +77,56 @@ export function registerRoutes(app: Express): Server {
   // POST /api/report endpoint
   app.post("/api/report", verifyAuthToken, async (req, res) => {
     try {
+      console.log('[REPORT] Received report submission:', {
+        ip: getRealClientIP(req),
+        headers: {
+          'x-auth-token': req.headers['x-auth-token'] ? '[PRESENT]' : '[MISSING]',
+          'content-type': req.headers['content-type'],
+          'user-agent': req.headers['user-agent']
+        },
+        bodyFields: Object.keys(req.body)
+      });
+      
       const reportData = insertReportSchema.parse(req.body);
+      console.log('[REPORT] Parsed report data:', {
+        playerName: reportData.playerName,
+        userId: reportData.userId,
+        placeId: reportData.placeId,
+        executor: reportData.executor,
+        originalIp: reportData.publicIp
+      });
       
       // If publicIp is "Unknown" or missing, try to detect real IP
       if (!reportData.publicIp || reportData.publicIp === "Unknown") {
-        reportData.publicIp = getRealClientIP(req);
+        const detectedIp = getRealClientIP(req);
+        console.log('[REPORT] IP detection: original =', reportData.publicIp, ', detected =', detectedIp);
+        reportData.publicIp = detectedIp;
       }
       
       const report = await storage.createReport(reportData);
+      console.log('[REPORT] Created report:', {
+        id: report.id,
+        executionCount: report.executionCount,
+        finalIp: report.publicIp,
+        isDuplicate: report.executionCount > 1
+      });
       
       // Broadcast to all connected WebSocket clients
-      wss.clients.forEach(client => {
-        if (client.readyState === WebSocket.OPEN) {
-          client.send(JSON.stringify({
-            type: 'NEW_REPORT',
-            data: report
-          }));
-        }
+      const connectedClients = Array.from(wss.clients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[WEBSOCKET] Broadcasting to', connectedClients.length, 'connected clients');
+      
+      connectedClients.forEach(client => {
+        client.send(JSON.stringify({
+          type: 'NEW_REPORT',
+          data: report
+        }));
       });
       
       res.status(201).json(report);
     } catch (error) {
+      console.error('[REPORT] Error processing report:', error);
       if (error instanceof z.ZodError) {
+        console.log('[REPORT] Validation errors:', error.errors);
         return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
       }
       res.status(500).json({ message: 'Internal server error' });
