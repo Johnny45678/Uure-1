@@ -4,10 +4,12 @@ import { useSocket } from "@/hooks/use-socket";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Sun, Moon, LogOut, Code, BarChart3, Table, Menu } from "lucide-react";
+import { Sun, Moon, LogOut, Code, BarChart3, Table, Menu, TrendingUp, Settings } from "lucide-react";
 import { StatsCards } from "@/components/stats-cards";
 import { ReportsTable } from "@/components/reports-table";
 import { Charts } from "@/components/charts";
+import { EnhancedAnalytics } from "@/components/enhanced-analytics";
+import { SettingsPage } from "@/components/settings-page";
 import { ToastNotification } from "@/components/toast-notification";
 
 export default function Dashboard() {
@@ -48,6 +50,18 @@ export default function Dashboard() {
                   <span>Dashboard</span>
                 </button>
                 <button
+                  onClick={() => setActiveSection("analytics")}
+                  className={`flex items-center space-x-3 px-3 py-2 w-full text-left rounded-md transition-colors ${
+                    activeSection === "analytics" 
+                      ? "bg-accent text-foreground" 
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                  }`}
+                  data-testid="nav-analytics"
+                >
+                  <TrendingUp className="h-4 w-4" />
+                  <span>Analytics</span>
+                </button>
+                <button
                   onClick={() => setActiveSection("reports")}
                   className={`flex items-center space-x-3 px-3 py-2 w-full text-left rounded-md transition-colors ${
                     activeSection === "reports" 
@@ -58,6 +72,18 @@ export default function Dashboard() {
                 >
                   <Table className="h-4 w-4" />
                   <span>Reports</span>
+                </button>
+                <button
+                  onClick={() => setActiveSection("settings")}
+                  className={`flex items-center space-x-3 px-3 py-2 w-full text-left rounded-md transition-colors ${
+                    activeSection === "settings" 
+                      ? "bg-accent text-foreground" 
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                  }`}
+                  data-testid="nav-settings"
+                >
+                  <Settings className="h-4 w-4" />
+                  <span>Settings</span>
                 </button>
               </nav>
             </div>
@@ -117,8 +143,16 @@ export default function Dashboard() {
               </div>
             )}
             
+            {activeSection === "analytics" && (
+              <EnhancedAnalytics />
+            )}
+            
             {activeSection === "reports" && (
               <ReportsTable />
+            )}
+            
+            {activeSection === "settings" && (
+              <SettingsPage />
             )}
           </main>
         </div>
