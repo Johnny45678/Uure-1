@@ -12,7 +12,7 @@ export default function UserDetailPage() {
   const params = useParams();
   const userId = params.userId;
 
-  const { data: allReports, isLoading } = useQuery<Report[]>({
+  const { data: allReports, isLoading, error } = useQuery<Report[]>({
     queryKey: ["/api/reports"],
     refetchInterval: 5000,
   });
@@ -90,6 +90,31 @@ export default function UserDetailPage() {
           <div className="h-32 bg-gray-200 dark:bg-gray-700 rounded mb-6"></div>
           <div className="h-64 bg-gray-200 dark:bg-gray-700 rounded"></div>
         </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="container mx-auto p-6">
+        <Button variant="outline" className="mb-6" asChild data-testid="button-back">
+          <Link href="/">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Dashboard
+          </Link>
+        </Button>
+        <Card>
+          <CardContent className="flex items-center justify-center py-16">
+            <div className="text-center">
+              <User className="mx-auto h-12 w-12 text-red-500 mb-4" />
+              <h3 className="text-lg font-semibold">Authentication Error</h3>
+              <p className="text-muted-foreground mb-4">Unable to load user reports. Please log in again.</p>
+              <Button asChild>
+                <Link href="/auth">Go to Login</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
