@@ -34,6 +34,7 @@ export const insertReportSchema = createInsertSchema(reports).omit({
   executionCount: true,
 }).extend({
   time: z.string().transform(val => new Date(val)),
+  publicIp: z.string().optional(), // Make optional since server always overrides it
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;

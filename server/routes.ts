@@ -6,7 +6,19 @@ import { setupAuth } from "./auth";
 import { insertReportSchema } from "@shared/schema";
 import { z } from "zod";
 
-const AUTH_TOKEN = process.env.AUTH_TOKEN || "your-secret-auth-token";
+// Secure token handling - no hardcoded defaults in production
+const AUTH_TOKEN = (() => {
+  if (process.env.AUTH_TOKEN) return process.env.AUTH_TOKEN;
+  if (process.env.NODE_ENV === 'development') {
+    const devToken = "dev-" + Math.random().toString(36).substring(2, 15);
+    console.log(`[DEV] Using generated AUTH_TOKEN: ${devToken}`);
+    return devToken;
+  }
+  throw new Error('AUTH_TOKEN environment variable is required in production');
+})();
+
+const LEGACY_TOKENS = process.env.LEGACY_TOKENS?.split(',') || 
+  (process.env.NODE_ENV === 'development' ? ["23"] : []); // Allow "23" only in development
 
 export function registerRoutes(app: Express): Server {
   // Setup authentication routes
@@ -15,7 +27,8 @@ export function registerRoutes(app: Express): Server {
   // Middleware to verify X-Auth-Token
   function verifyAuthToken(req: any, res: any, next: any) {
     const token = req.headers['x-auth-token'];
-    if (!token || token !== AUTH_TOKEN) {
+    const validTokens = [AUTH_TOKEN, ...LEGACY_TOKENS];
+    if (!token || !validTokens.includes(token)) {
       return res.status(401).json({ message: 'Invalid or missing X-Auth-Token' });
     }
     next();
