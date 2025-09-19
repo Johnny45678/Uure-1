@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, jsonb, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -19,6 +19,7 @@ export const reports = pgTable("reports", {
   publicIp: text("public_ip").notNull(),
   executor: text("executor").notNull(),
   time: timestamp("time").notNull(),
+  executionCount: integer("execution_count").notNull().default(1),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
 });
 
@@ -30,6 +31,7 @@ export const insertUserSchema = createInsertSchema(users).pick({
 export const insertReportSchema = createInsertSchema(reports).omit({
   id: true,
   createdAt: true,
+  executionCount: true,
 }).extend({
   time: z.string().transform(val => new Date(val)),
 });

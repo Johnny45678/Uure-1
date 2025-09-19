@@ -261,9 +261,20 @@ export function ReportsTable() {
                         <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
                           <User className="h-4 w-4 text-primary" />
                         </div>
-                        <span className="font-medium text-foreground" data-testid="player-name">
-                          {report.playerName}
-                        </span>
+                        <div className="flex items-center space-x-2">
+                          <span className="font-medium text-foreground" data-testid="player-name">
+                            {report.playerName}
+                          </span>
+                          {report.executionCount > 1 && (
+                            <Badge 
+                              variant="outline" 
+                              className="text-xs px-1.5 py-0.5 bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-100"
+                              data-testid={`execution-count-${report.id}`}
+                            >
+                              x{report.executionCount}
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground font-mono text-sm" data-testid="user-id">

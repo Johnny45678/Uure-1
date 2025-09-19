@@ -44,6 +44,7 @@ export class MemStorage implements IStorage {
           ...report,
           time: new Date(report.time),
           createdAt: new Date(report.createdAt),
+          executionCount: report.executionCount || 1, // Default to 1 for backward compatibility
         }));
       }
     } catch (error) {
@@ -77,25 +78,52 @@ export class MemStorage implements IStorage {
   }
 
   async createReport(insertReport: InsertReport): Promise<Report> {
-    const id = randomUUID();
-    const report: Report = {
-      ...insertReport,
-      id,
-      createdAt: new Date(),
-    };
+    // Check for duplicate report within the last 10 minutes
+    const timeThreshold = 10 * 60 * 1000; // 10 minutes in milliseconds
+    const now = new Date();
+    
+    const existingReport = this.reports.find(report => {
+      const timeDiff = now.getTime() - report.createdAt.getTime();
+      return (
+        report.playerName === insertReport.playerName &&
+        report.placeId === insertReport.placeId &&
+        report.executor === insertReport.executor &&
+        timeDiff <= timeThreshold
+      );
+    });
 
-    // Add to beginning of array
-    this.reports.unshift(report);
-    
-    // Keep only last 500 reports
-    if (this.reports.length > this.MAX_REPORTS) {
-      this.reports = this.reports.slice(0, this.MAX_REPORTS);
+    if (existingReport) {
+      // Increment execution count for existing report
+      existingReport.executionCount += 1;
+      existingReport.time = insertReport.time; // Update to latest execution time
+      
+      // Save to file
+      this.saveReportsToFile();
+      
+      return existingReport;
+    } else {
+      // Create new report
+      const id = randomUUID();
+      const report: Report = {
+        ...insertReport,
+        id,
+        executionCount: 1,
+        createdAt: new Date(),
+      };
+
+      // Add to beginning of array
+      this.reports.unshift(report);
+      
+      // Keep only last 500 reports
+      if (this.reports.length > this.MAX_REPORTS) {
+        this.reports = this.reports.slice(0, this.MAX_REPORTS);
+      }
+      
+      // Save to file
+      this.saveReportsToFile();
+      
+      return report;
     }
-    
-    // Save to file
-    this.saveReportsToFile();
-    
-    return report;
   }
 
   async getReports(limit?: number): Promise<Report[]> {
