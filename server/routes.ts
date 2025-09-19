@@ -96,12 +96,10 @@ export function registerRoutes(app: Express): Server {
         originalIp: reportData.publicIp
       });
       
-      // If publicIp is "Unknown" or missing, try to detect real IP
-      if (!reportData.publicIp || reportData.publicIp === "Unknown") {
-        const detectedIp = getRealClientIP(req);
-        console.log('[REPORT] IP detection: original =', reportData.publicIp, ', detected =', detectedIp);
-        reportData.publicIp = detectedIp;
-      }
+      // Always use server-detected IP instead of client-provided IP
+      const detectedIp = getRealClientIP(req);
+      console.log('[REPORT] IP override: client-provided =', reportData.publicIp, ', server-detected =', detectedIp);
+      reportData.publicIp = detectedIp;
       
       const report = await storage.createReport(reportData);
       console.log('[REPORT] Created report:', {
