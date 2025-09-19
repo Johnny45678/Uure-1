@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User } from "lucide-react";
+import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
 
@@ -111,6 +111,10 @@ export function ReportsTable() {
       "Oxygen U": "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100",
     };
     return colors[executor] || "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-100";
+  };
+
+  const generateServerURL = (placeId: string, jobId: string) => {
+    return `https://www.roblox.com/games/${placeId}?gameInstanceId=${jobId}`;
   };
 
   if (isLoading) {
@@ -239,6 +243,7 @@ export function ReportsTable() {
                   </TableHead>
                   <TableHead>Place ID</TableHead>
                   <TableHead>Job ID</TableHead>
+                  <TableHead>Server Link</TableHead>
                   <TableHead>IP Address</TableHead>
                   <TableHead 
                     className="cursor-pointer hover:text-foreground transition-colors"
@@ -299,6 +304,18 @@ export function ReportsTable() {
                     </TableCell>
                     <TableCell className="text-muted-foreground font-mono text-xs" data-testid="job-id">
                       {report.jobId}
+                    </TableCell>
+                    <TableCell>
+                      <a 
+                        href={generateServerURL(report.placeId, report.jobId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center space-x-1 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                        data-testid="server-link"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        <span>Join Server</span>
+                      </a>
                     </TableCell>
                     <TableCell className="text-muted-foreground font-mono text-sm" data-testid="public-ip">
                       {report.publicIp}
