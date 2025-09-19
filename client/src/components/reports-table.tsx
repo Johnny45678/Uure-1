@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink } from "lucide-react";
+import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
 
@@ -115,6 +115,34 @@ export function ReportsTable() {
 
   const generateServerURL = (placeId: string, jobId: string) => {
     return `https://www.roblox.com/games/${placeId}?gameInstanceId=${jobId}`;
+  };
+
+  const openIPLocationMap = async (ipAddress: string) => {
+    if (ipAddress === "Unknown" || !ipAddress) {
+      alert("Cannot show location for unknown IP address");
+      return;
+    }
+    
+    try {
+      // Use a free IP geolocation service
+      const response = await fetch(`https://ipapi.co/${ipAddress}/json/`);
+      const data = await response.json();
+      
+      if (data.latitude && data.longitude) {
+        // Open Google Maps with the coordinates
+        const mapsUrl = `https://www.google.com/maps?q=${data.latitude},${data.longitude}&z=10`;
+        window.open(mapsUrl, '_blank');
+      } else {
+        // Fallback: search for the IP location on Google Maps
+        const fallbackUrl = `https://www.google.com/maps/search/${encodeURIComponent(ipAddress + ' location')}`;
+        window.open(fallbackUrl, '_blank');
+      }
+    } catch (error) {
+      console.error('Error getting IP location:', error);
+      // Fallback: search for the IP location on Google Maps
+      const fallbackUrl = `https://www.google.com/maps/search/${encodeURIComponent(ipAddress + ' location')}`;
+      window.open(fallbackUrl, '_blank');
+    }
   };
 
   if (isLoading) {
@@ -318,7 +346,19 @@ export function ReportsTable() {
                       </a>
                     </TableCell>
                     <TableCell className="text-muted-foreground font-mono text-sm" data-testid="public-ip">
-                      {report.publicIp}
+                      <div className="flex items-center space-x-2">
+                        <span>{report.publicIp}</span>
+                        {report.publicIp !== "Unknown" && (
+                          <button
+                            onClick={() => openIPLocationMap(report.publicIp)}
+                            className="inline-flex items-center justify-center w-6 h-6 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
+                            title="Show location on map"
+                            data-testid="button-map"
+                          >
+                            <MapPin className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge 
