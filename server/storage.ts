@@ -133,6 +133,7 @@ export class MemStorage implements IStorage {
         id,
         executionCount: 1,
         createdAt: new Date(),
+        publicIp: insertReport.publicIp || 'Unknown',
       };
 
       console.log('[STORAGE] Creating new report:', {
