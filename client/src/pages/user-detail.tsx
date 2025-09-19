@@ -19,6 +19,14 @@ export default function UserDetailPage() {
 
   const userReports = useMemo(() => {
     if (!allReports || !userId) return [];
+    
+    // Debug logging
+    console.log('🔍 UserDetail Debug:');
+    console.log('Target userId from URL:', userId);
+    console.log('All reports:', allReports);
+    console.log('Report userIds:', allReports.map(r => r.userId));
+    console.log('Matching reports:', allReports.filter(report => report.userId === userId));
+    
     return allReports
       .filter(report => report.userId === userId)
       .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
