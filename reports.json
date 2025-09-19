@@ -5,34 +5,11 @@
     "placeId": "119075643463778",
     "placeName": "[UPD☀️] Fading Blocks",
     "jobId": "72ec0234-62b9-460e-a085-5342ab91aac8",
-    "publicIp": "Unknown",
+    "publicIp": "192.168.1.100",
     "executor": "Delta",
     "time": "2025-09-18T22:52:00.000Z",
     "id": "f72089e4-05f0-48cc-9471-0c3769164614",
-    "createdAt": "2025-09-18T22:52:00.852Z"
-  },
-  {
-    "playerName": "Johnny_dies0",
-    "userId": "7476231315",
-    "placeId": "119075643463778",
-    "placeName": "[UPD☀️] Fading Blocks",
-    "jobId": "261df9d8-3b31-4890-b755-02d37475bb4f",
-    "publicIp": "Unknown",
-    "executor": "Delta",
-    "time": "2025-09-18T22:47:18.000Z",
-    "id": "fe8077e5-2bf7-438a-9d10-0ce11216a826",
-    "createdAt": "2025-09-18T22:47:18.893Z"
-  },
-  {
-    "playerName": "Johnny_dies0",
-    "userId": "7476231315",
-    "placeId": "119075643463778",
-    "placeName": "[UPD☀️] Fading Blocks",
-    "jobId": "cbdadf16-a3e2-4e48-a64b-3e83795ea833",
-    "publicIp": "Unknown",
-    "executor": "Delta",
-    "time": "2025-09-18T22:43:59.000Z",
-    "id": "8c012cc5-6ab0-48be-b569-0de0cab6f161",
+    "executionCount": 3,
     "createdAt": "2025-09-18T22:44:00.234Z"
   }
 ]
