@@ -2,6 +2,32 @@
   {
     "playerName": "Johnny_dies0",
     "userId": "7476231315",
+    "placeId": "75948699874267",
+    "placeName": "[🍀] Drop a Poop💩 ",
+    "jobId": "0a73baaa-ead1-4064-8e95-d35bd74bad07",
+    "executor": "Delta",
+    "time": "2025-09-20T22:26:30.000Z",
+    "publicIp": "10.83.9.85",
+    "id": "653a3ab3-9213-4cb8-adbf-b9d4606124b3",
+    "executionCount": 3,
+    "createdAt": "2025-09-20T22:24:11.950Z"
+  },
+  {
+    "playerName": "Johnny_dies0",
+    "userId": "7476231315",
+    "placeId": "75948699874267",
+    "placeName": "[🍀] Drop a Poop💩 ",
+    "jobId": "0a73baaa-ead1-4064-8e95-d35bd74bad07",
+    "executor": "Delta",
+    "time": "2025-09-20T22:08:45.000Z",
+    "publicIp": "10.83.2.153",
+    "id": "1f85eb98-d787-4342-8be8-6d7a3b1bd182",
+    "executionCount": 4,
+    "createdAt": "2025-09-20T22:08:34.697Z"
+  },
+  {
+    "playerName": "Johnny_dies0",
+    "userId": "7476231315",
     "placeId": "1962086868",
     "placeName": "Tower of Hell",
     "jobId": "317d137c-61dd-4a94-bac0-570e9f7a5f16",
