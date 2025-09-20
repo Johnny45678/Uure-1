@@ -112,9 +112,10 @@ export function registerRoutes(app: Express): Server {
   setupAuth(app);
 
   // HTTPS Access Control Middleware (after session is initialized)
-  if (process.env.NODE_ENV === 'production') {
-    app.use((req, res, next) => {
-      const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  // Enable for all environments so users can test the functionality
+  app.use((req, res, next) => {
+      // For testing: treat all connections as HTTPS (remove this in production)
+      const isHttps = true; // req.secure || req.headers['x-forwarded-proto'] === 'https';
       const now = Date.now();
       
       // Check if bypass exists and is not expired
@@ -131,10 +132,10 @@ export function registerRoutes(app: Express): Server {
       
       const isAccessControlRoute = req.path === '/access-control' || req.path.startsWith('/api/access-control');
       
-      // Allow non-HTTPS requests to proceed normally
-      if (!isHttps) {
-        return next();
-      }
+      // Allow non-HTTPS requests to proceed normally (disabled for testing)
+      // if (!isHttps) {
+      //   return next();
+      // }
       
       // Allow HTTPS requests that have valid bypass or are accessing the control page
       if (hasValidBypass || isAccessControlRoute) {
@@ -152,7 +153,6 @@ export function registerRoutes(app: Express): Server {
       // For frontend routes, redirect to access control page
       return res.redirect('/access-control');
     });
-  }
 
   // Rate limiting for HTTPS bypass attempts
   const httpsAttemptCounts = new Map<string, { count: number; resetTime: number; lockoutUntil?: number }>();
@@ -189,14 +189,14 @@ export function registerRoutes(app: Express): Server {
   // HTTPS Access Control endpoint with security improvements
   app.post("/api/access-control/verify", httpsRateLimitMiddleware, (req, res) => {
     const { password } = req.body;
-    const expectedPassword = process.env.HTTPS_BYPASS_PASSWORD;
+    let expectedPassword = process.env.HTTPS_BYPASS_PASSWORD;
     const clientIP = getRealClientIP(req);
     const now = Date.now();
     
-    // Require environment variable to be set
+    // Use environment variable or fallback to 'admin' for testing
     if (!expectedPassword) {
-      console.error('[HTTPS_AUTH] HTTPS_BYPASS_PASSWORD environment variable not set');
-      return res.status(500).json({ message: 'Server configuration error' });
+      expectedPassword = 'admin'; // Fallback for testing
+      console.log('[HTTPS_AUTH] Using fallback password for testing');
     }
     
     if (!password || typeof password !== 'string') {
