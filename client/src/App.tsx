@@ -11,6 +11,7 @@ import { ProtectedRoute } from "./lib/protected-route";
 import Dashboard from "@/pages/dashboard";
 import AuthPage from "@/pages/auth-page";
 import UserDetailPage from "@/pages/user-detail";
+import AccessControlPage from "@/pages/access-control";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -19,6 +20,7 @@ function Router() {
       <ProtectedRoute path="/" component={Dashboard} />
       <ProtectedRoute path="/user/:userId" component={UserDetailPage} />
       <Route path="/auth" component={AuthPage} />
+      <Route path="/access-control" component={AccessControlPage} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -111,6 +111,143 @@ export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
 
+  // HTTPS Access Control Middleware (after session is initialized)
+  if (process.env.NODE_ENV === 'production') {
+    app.use((req, res, next) => {
+      const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+      const now = Date.now();
+      
+      // Check if bypass exists and is not expired
+      let hasValidBypass = false;
+      if (req.session && req.session.httpsAccess) {
+        if (!req.session.httpsAccessExpiry || now < req.session.httpsAccessExpiry) {
+          hasValidBypass = true;
+        } else {
+          // Clear expired access
+          req.session.httpsAccess = false;
+          delete req.session.httpsAccessExpiry;
+        }
+      }
+      
+      const isAccessControlRoute = req.path === '/access-control' || req.path.startsWith('/api/access-control');
+      
+      // Allow non-HTTPS requests to proceed normally
+      if (!isHttps) {
+        return next();
+      }
+      
+      // Allow HTTPS requests that have valid bypass or are accessing the control page
+      if (hasValidBypass || isAccessControlRoute) {
+        return next();
+      }
+      
+      // For HTTPS requests without bypass, serve access control page
+      if (req.path.startsWith('/api/')) {
+        return res.status(403).json({ 
+          message: 'HTTPS access restricted. Please use HTTP or enter bypass password.',
+          requiresHttpsBypass: true
+        });
+      }
+      
+      // For frontend routes, redirect to access control page
+      return res.redirect('/access-control');
+    });
+  }
+
+  // Rate limiting for HTTPS bypass attempts
+  const httpsAttemptCounts = new Map<string, { count: number; resetTime: number; lockoutUntil?: number }>();
+  const HTTPS_RATE_LIMIT_WINDOW = 15 * 60 * 1000; // 15 minutes
+  const HTTPS_MAX_ATTEMPTS = 5; // 5 attempts per window
+  const LOCKOUT_DURATION = 60 * 60 * 1000; // 1 hour lockout
+  
+  function httpsRateLimitMiddleware(req: any, res: any, next: any) {
+    const clientIP = getRealClientIP(req);
+    const now = Date.now();
+    
+    const attemptInfo = httpsAttemptCounts.get(clientIP);
+    
+    // Check if IP is in lockout
+    if (attemptInfo && attemptInfo.lockoutUntil && now < attemptInfo.lockoutUntil) {
+      console.log(`[HTTPS_AUTH] IP ${clientIP} is locked out until ${new Date(attemptInfo.lockoutUntil)}`);
+      return res.status(429).json({ 
+        message: 'Too many failed attempts. Please try again later.',
+        retryAfter: Math.ceil((attemptInfo.lockoutUntil - now) / 1000)
+      });
+    }
+    
+    if (!attemptInfo || now > attemptInfo.resetTime) {
+      // Reset or initialize rate limit for this IP
+      httpsAttemptCounts.set(clientIP, {
+        count: 0,
+        resetTime: now + HTTPS_RATE_LIMIT_WINDOW
+      });
+    }
+    
+    next();
+  }
+
+  // HTTPS Access Control endpoint with security improvements
+  app.post("/api/access-control/verify", httpsRateLimitMiddleware, (req, res) => {
+    const { password } = req.body;
+    const expectedPassword = process.env.HTTPS_BYPASS_PASSWORD;
+    const clientIP = getRealClientIP(req);
+    const now = Date.now();
+    
+    // Require environment variable to be set
+    if (!expectedPassword) {
+      console.error('[HTTPS_AUTH] HTTPS_BYPASS_PASSWORD environment variable not set');
+      return res.status(500).json({ message: 'Server configuration error' });
+    }
+    
+    if (!password || typeof password !== 'string') {
+      return res.status(400).json({ message: 'Password is required' });
+    }
+    
+    // Check and update rate limiting
+    const attemptInfo = httpsAttemptCounts.get(clientIP) || { count: 0, resetTime: now + HTTPS_RATE_LIMIT_WINDOW };
+    attemptInfo.count++;
+    
+    // Use timing-safe comparison
+    let isValid = false;
+    try {
+      if (password.length === expectedPassword.length) {
+        isValid = timingSafeEqual(Buffer.from(password), Buffer.from(expectedPassword));
+      }
+    } catch (error) {
+      // Invalid input, leave isValid as false
+    }
+    
+    if (isValid) {
+      // Grant HTTPS access by setting session flag with expiry
+      req.session.httpsAccess = true;
+      req.session.httpsAccessExpiry = now + (24 * 60 * 60 * 1000); // 24 hours
+      
+      // Clear failed attempts on success
+      httpsAttemptCounts.delete(clientIP);
+      
+      console.log(`[HTTPS_AUTH] Access granted for IP: ${clientIP}`);
+      res.json({ 
+        success: true, 
+        message: 'HTTPS access granted' 
+      });
+    } else {
+      // Record failed attempt
+      httpsAttemptCounts.set(clientIP, attemptInfo);
+      
+      // Implement progressive lockout
+      if (attemptInfo.count >= HTTPS_MAX_ATTEMPTS) {
+        attemptInfo.lockoutUntil = now + LOCKOUT_DURATION;
+        console.log(`[HTTPS_AUTH] IP ${clientIP} locked out after ${attemptInfo.count} failed attempts`);
+      }
+      
+      console.log(`[HTTPS_AUTH] Failed attempt ${attemptInfo.count}/${HTTPS_MAX_ATTEMPTS} for IP: ${clientIP}`);
+      res.status(401).json({ 
+        success: false, 
+        message: 'Invalid password' 
+      });
+    }
+  });
+
   // Rate limiting for API endpoints
   const apiRequestCounts = new Map<string, { count: number; resetTime: number }>();
   const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
