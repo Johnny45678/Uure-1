@@ -12,11 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
 import { formatDateTimeTZ, dateKeyTZ, matchesDateKeyTZ } from "@/lib/time";
 import { exportToCSV } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
 
 type SortField = keyof Report;
 type SortDirection = "asc" | "desc";
 
 export function ReportsTable() {
+  const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [executorFilter, setExecutorFilter] = useState("__all__");
   const [placeFilter, setPlaceFilter] = useState("__all__");
@@ -133,7 +135,11 @@ export function ReportsTable() {
 
   const openIPLocationMap = async (ipAddress: string) => {
     if (ipAddress === "Unknown" || !ipAddress) {
-      alert("Cannot show location for unknown IP address");
+      toast({
+        title: "Location Not Available",
+        description: "Cannot show location for unknown IP address",
+        variant: "destructive"
+      });
       return;
     }
     
@@ -160,11 +166,6 @@ export function ReportsTable() {
   };
 
   const handleExportReports = () => {
-    if (!filteredAndSortedReports.length) {
-      alert("No data to export with current filters");
-      return;
-    }
-
     // Format data for export with user-friendly column names
     const exportData = filteredAndSortedReports.map(report => ({
       "Player Name": report.playerName,
@@ -181,15 +182,27 @@ export function ReportsTable() {
 
     // Create filename with current date and applied filters
     const filterInfo = [];
-    if (search) filterInfo.push(`search-${search}`);
-    if (executorFilter !== "__all__") filterInfo.push(`executor-${executorFilter}`);
-    if (placeFilter !== "__all__") filterInfo.push(`place-${placeFilter.replace(/ /g, '_')}`);
-    if (dateFilter) filterInfo.push(`date-${dateFilter}`);
+    if (search) filterInfo.push(`search_${search.slice(0, 20)}`); // Limit length
+    if (executorFilter !== "__all__") filterInfo.push(`executor_${executorFilter}`);
+    if (placeFilter !== "__all__") filterInfo.push(`place_${placeFilter.slice(0, 20)}`); // Limit length
+    if (dateFilter) filterInfo.push(`date_${dateFilter}`);
     
     const filterSuffix = filterInfo.length > 0 ? `_${filterInfo.join('_')}` : '';
     const filename = `roblox_reports_${new Date().toISOString().split('T')[0]}${filterSuffix}.csv`;
     
-    exportToCSV(exportData, filename);
+    exportToCSV(
+      exportData, 
+      filename,
+      (error) => toast({ 
+        title: "Export Failed", 
+        description: error, 
+        variant: "destructive" 
+      }),
+      (success) => toast({ 
+        title: "Export Successful", 
+        description: success 
+      })
+    );
   };
 
   if (isLoading) {
