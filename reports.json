@@ -2,6 +2,19 @@
   {
     "playerName": "Johnny_dies0",
     "userId": "7476231315",
+    "placeId": "1962086868",
+    "placeName": "Tower of Hell",
+    "jobId": "317d137c-61dd-4a94-bac0-570e9f7a5f16",
+    "executor": "Delta",
+    "time": "2025-09-20T18:20:56.000Z",
+    "publicIp": "10.82.3.189",
+    "id": "7d80fafa-1d0a-451a-82fa-a67823b5e202",
+    "executionCount": 2,
+    "createdAt": "2025-09-20T18:20:57.268Z"
+  },
+  {
+    "playerName": "Johnny_dies0",
+    "userId": "7476231315",
     "placeId": "104965156633249",
     "placeName": "Poop 💩 [UPDATE]",
     "jobId": "113c54e0-5c9f-4190-888e-e4d6f29eb882",
