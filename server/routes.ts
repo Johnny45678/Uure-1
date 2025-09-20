@@ -137,14 +137,15 @@ export function registerRoutes(app: Express): Server {
       }
       
       const isAccessControlRoute = req.path === '/access-control' || req.path.startsWith('/api/access-control');
+      const isReportEndpoint = req.path === '/api/report';
       
       // Allow non-HTTPS requests to proceed normally (disabled for testing)
       // if (!isHttps) {
       //   return next();
       // }
       
-      // Allow HTTPS requests that have valid bypass or are accessing the control page
-      if (hasValidBypass || isAccessControlRoute) {
+      // Allow HTTPS requests that have valid bypass, are accessing the control page, or are report submissions
+      if (hasValidBypass || isAccessControlRoute || isReportEndpoint) {
         return next();
       }
       
