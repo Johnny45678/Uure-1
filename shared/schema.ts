@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, jsonb, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, jsonb, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -23,6 +23,28 @@ export const reports = pgTable("reports", {
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
 });
 
+export const alertConfigs = pgTable("alert_configs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  alertType: text("alert_type").notNull(), // 'new_executor', 'high_activity', 'repeat_offender', 'suspicious_ip'
+  enabled: boolean("enabled").notNull().default(true),
+  conditions: jsonb("conditions").notNull(), // JSON conditions for the alert
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
+});
+
+export const alerts = pgTable("alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  alertType: text("alert_type").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  severity: text("severity").notNull(), // 'info', 'warning', 'critical'
+  metadata: jsonb("metadata"), // Additional data related to the alert
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -43,9 +65,54 @@ export type PublicUser = Omit<User, 'password'>;
 export type InsertReport = z.infer<typeof insertReportSchema>;
 export type Report = typeof reports.$inferSelect;
 
+export const insertAlertConfigSchema = createInsertSchema(alertConfigs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertAlertSchema = createInsertSchema(alerts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertAlertConfig = z.infer<typeof insertAlertConfigSchema>;
+export type AlertConfig = typeof alertConfigs.$inferSelect;
+export type InsertAlert = z.infer<typeof insertAlertSchema>;
+export type Alert = typeof alerts.$inferSelect;
+
 export interface ReportStats {
   totalReports: number;
   uniquePlayers: number;
   topExecutor: string;
   recentPlace: string;
 }
+
+// Alert condition types
+export interface NewExecutorCondition {
+  type: 'new_executor';
+  enabled: boolean;
+}
+
+export interface HighActivityCondition {
+  type: 'high_activity';
+  enabled: boolean;
+  threshold: number; // reports per hour
+  timeWindow: number; // minutes to check
+}
+
+export interface RepeatOffenderCondition {
+  type: 'repeat_offender';
+  enabled: boolean;
+  threshold: number; // number of reports from same user/IP
+  timeWindow: number; // hours to check
+}
+
+export interface SuspiciousIpCondition {
+  type: 'suspicious_ip';
+  enabled: boolean;
+  maxReportsPerIp: number; // max reports from single IP
+  timeWindow: number; // hours to check
+}
+
+export type AlertCondition = NewExecutorCondition | HighActivityCondition | RepeatOffenderCondition | SuspiciousIpCondition;

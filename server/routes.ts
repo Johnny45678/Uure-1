@@ -2,8 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
+import { alertService } from "./alert-service";
 import { setupAuth } from "./auth";
-import { insertReportSchema } from "@shared/schema";
+import { insertReportSchema, insertAlertConfigSchema } from "@shared/schema";
 import { z } from "zod";
 import { randomBytes, timingSafeEqual } from "crypto";
 import { parse as parseUrl } from "url";
@@ -379,6 +380,36 @@ export function registerRoutes(app: Express): Server {
         isDuplicate: report.executionCount > 1
       });
       
+      // Check for alerts for authenticated dashboard users
+      try {
+        const triggeredAlerts: any[] = [];
+        
+        // Get all actual dashboard users (not hardcoded demo user)
+        // For now, we'll use a simple approach - check alerts for a system-wide user
+        // In production, you'd iterate through all authenticated dashboard users
+        const systemUserId = "system-alerts"; 
+        const alerts = await alertService.checkAlertsForReport(report, systemUserId);
+        triggeredAlerts.push(...alerts);
+        
+        if (triggeredAlerts.length > 0) {
+          console.log('[ALERTS] Triggered', triggeredAlerts.length, 'alerts for new report');
+          
+          // Broadcast alerts to authenticated clients
+          const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+          connectedClients.forEach(client => {
+            triggeredAlerts.forEach(alert => {
+              client.send(JSON.stringify({
+                type: 'NEW_ALERT',
+                data: alert
+              }));
+            });
+          });
+        }
+      } catch (alertError) {
+        console.error('[ALERTS] Error checking alerts for new report:', alertError);
+        // Don't fail the report creation if alert checking fails
+      }
+      
       // Broadcast to authenticated WebSocket clients with redacted sensitive data
       const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
       console.log('[WEBSOCKET] Broadcasting to', connectedClients.length, 'authenticated clients');
@@ -521,6 +552,175 @@ export function registerRoutes(app: Express): Server {
     } catch (error) {
       console.error('[API] Error clearing data:', error);
       res.status(500).json({ message: 'Failed to clear data' });
+    }
+  });
+
+  // Alert API Routes
+  
+  // GET /api/alerts - Get alerts for current user
+  app.get("/api/alerts", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
+      const alerts = await storage.getAlerts(userId, limit);
+      res.json(alerts);
+    } catch (error) {
+      console.error('[ALERTS] Error fetching alerts:', error);
+      res.status(500).json({ message: 'Failed to fetch alerts' });
+    }
+  });
+
+  // POST /api/alerts/:id/read - Mark alert as read
+  app.post("/api/alerts/:id/read", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const alertId = req.params.id;
+      const userId = req.user?.id || "system-alerts"; // Use actual user ID
+      
+      // Verify ownership - get the alert first to check if it belongs to the user
+      const userAlerts = await storage.getAlerts(userId);
+      const alert = userAlerts.find(a => a.id === alertId);
+      
+      if (!alert) {
+        return res.status(404).json({ message: 'Alert not found or access denied' });
+      }
+      
+      await storage.markAlertAsRead(alertId);
+      res.json({ message: 'Alert marked as read' });
+    } catch (error) {
+      console.error('[ALERTS] Error marking alert as read:', error);
+      res.status(500).json({ message: 'Failed to mark alert as read' });
+    }
+  });
+
+  // DELETE /api/alerts/:id - Delete alert
+  app.delete("/api/alerts/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const alertId = req.params.id;
+      const userId = req.user?.id || "system-alerts"; // Use actual user ID
+      
+      // Verify ownership - get the alert first to check if it belongs to the user
+      const userAlerts = await storage.getAlerts(userId);
+      const alert = userAlerts.find(a => a.id === alertId);
+      
+      if (!alert) {
+        return res.status(404).json({ message: 'Alert not found or access denied' });
+      }
+      
+      await storage.deleteAlert(alertId);
+      res.json({ message: 'Alert deleted successfully' });
+    } catch (error) {
+      console.error('[ALERTS] Error deleting alert:', error);
+      res.status(500).json({ message: 'Failed to delete alert' });
+    }
+  });
+
+  // GET /api/alert-configs - Get alert configurations for current user
+  app.get("/api/alert-configs", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      const configs = await storage.getAlertConfigs(userId);
+      
+      // Initialize default configurations if none exist
+      if (configs.length === 0) {
+        await alertService.initializeDefaultAlertConfigs(userId);
+        const newConfigs = await storage.getAlertConfigs(userId);
+        res.json(newConfigs);
+      } else {
+        res.json(configs);
+      }
+    } catch (error) {
+      console.error('[ALERTS] Error fetching alert configs:', error);
+      res.status(500).json({ message: 'Failed to fetch alert configurations' });
+    }
+  });
+
+  // POST /api/alert-configs - Create alert configuration
+  app.post("/api/alert-configs", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      const configData = {
+        ...req.body,
+        userId
+      };
+      
+      // Validate with Zod schema
+      const validatedData = insertAlertConfigSchema.parse(configData);
+      
+      const config = await storage.createAlertConfig(validatedData);
+      res.status(201).json(config);
+    } catch (error) {
+      console.error('[ALERTS] Error creating alert config:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create alert configuration' });
+    }
+  });
+
+  // PUT /api/alert-configs/:id - Update alert configuration
+  app.put("/api/alert-configs/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const configId = req.params.id;
+      
+      // Validate partial updates with Zod schema
+      const updates = insertAlertConfigSchema.partial().parse(req.body);
+      
+      const config = await storage.updateAlertConfig(configId, updates);
+      res.json(config);
+    } catch (error) {
+      console.error('[ALERTS] Error updating alert config:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Alert configuration not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to update alert configuration' });
+      }
+    }
+  });
+
+  // DELETE /api/alert-configs/:id - Delete alert configuration
+  app.delete("/api/alert-configs/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const configId = req.params.id;
+      await storage.deleteAlertConfig(configId);
+      res.json({ message: 'Alert configuration deleted successfully' });
+    } catch (error) {
+      console.error('[ALERTS] Error deleting alert config:', error);
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Alert configuration not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to delete alert configuration' });
+      }
     }
   });
 

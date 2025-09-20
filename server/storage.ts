@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Report, type InsertReport, type ReportStats } from "@shared/schema";
+import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { writeFileSync, readFileSync, existsSync } from "fs";
 import session from "express-session";
@@ -15,6 +15,18 @@ export interface IStorage {
   getReports(limit?: number): Promise<Report[]>;
   getStats(): Promise<ReportStats>;
   
+  // Alert configuration methods
+  getAlertConfigs(userId: string): Promise<AlertConfig[]>;
+  createAlertConfig(config: InsertAlertConfig): Promise<AlertConfig>;
+  updateAlertConfig(id: string, config: Partial<InsertAlertConfig>): Promise<AlertConfig>;
+  deleteAlertConfig(id: string): Promise<void>;
+  
+  // Alert methods
+  getAlerts(userId: string, limit?: number): Promise<Alert[]>;
+  createAlert(alert: InsertAlert): Promise<Alert>;
+  markAlertAsRead(id: string): Promise<void>;
+  deleteAlert(id: string): Promise<void>;
+  
   clearAllData(): Promise<void>;
   clearReports(): Promise<void>;
   clearUsers(): Promise<void>;
@@ -26,6 +38,8 @@ export interface IStorage {
 export class MemStorage implements IStorage {
   private users: Map<string, User>;
   private reports: Report[] = [];
+  private alertConfigs: AlertConfig[] = [];
+  private alerts: Alert[] = [];
   private readonly REPORTS_FILE = 'reports.json';
   private readonly MAX_REPORTS = 500;
   
@@ -233,6 +247,87 @@ export class MemStorage implements IStorage {
         resolve();
       }
     });
+  }
+
+  // Alert configuration methods
+  async getAlertConfigs(userId: string): Promise<AlertConfig[]> {
+    return this.alertConfigs.filter(config => config.userId === userId);
+  }
+
+  async createAlertConfig(insertConfig: InsertAlertConfig): Promise<AlertConfig> {
+    const id = randomUUID();
+    const config: AlertConfig = {
+      ...insertConfig,
+      id,
+      enabled: insertConfig.enabled ?? true, // Ensure enabled is always set
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.alertConfigs.push(config);
+    return config;
+  }
+
+  async updateAlertConfig(id: string, updates: Partial<InsertAlertConfig>): Promise<AlertConfig> {
+    const configIndex = this.alertConfigs.findIndex(config => config.id === id);
+    if (configIndex === -1) {
+      throw new Error(`Alert config with id ${id} not found`);
+    }
+    
+    this.alertConfigs[configIndex] = {
+      ...this.alertConfigs[configIndex],
+      ...updates,
+      updatedAt: new Date(),
+    };
+    
+    return this.alertConfigs[configIndex];
+  }
+
+  async deleteAlertConfig(id: string): Promise<void> {
+    const configIndex = this.alertConfigs.findIndex(config => config.id === id);
+    if (configIndex === -1) {
+      throw new Error(`Alert config with id ${id} not found`);
+    }
+    
+    this.alertConfigs.splice(configIndex, 1);
+  }
+
+  // Alert methods
+  async getAlerts(userId: string, limit?: number): Promise<Alert[]> {
+    const userAlerts = this.alerts
+      .filter(alert => alert.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    
+    if (limit) {
+      return userAlerts.slice(0, limit);
+    }
+    return userAlerts;
+  }
+
+  async createAlert(insertAlert: InsertAlert): Promise<Alert> {
+    const id = randomUUID();
+    const alert: Alert = {
+      ...insertAlert,
+      id,
+      metadata: insertAlert.metadata ?? null, // Ensure metadata is always set
+      isRead: insertAlert.isRead ?? false, // Ensure isRead is always set
+      createdAt: new Date(),
+    };
+    this.alerts.push(alert);
+    return alert;
+  }
+
+  async markAlertAsRead(id: string): Promise<void> {
+    const alert = this.alerts.find(alert => alert.id === id);
+    if (alert) {
+      alert.isRead = true;
+    }
+  }
+
+  async deleteAlert(id: string): Promise<void> {
+    const alertIndex = this.alerts.findIndex(alert => alert.id === id);
+    if (alertIndex !== -1) {
+      this.alerts.splice(alertIndex, 1);
+    }
   }
 }
 
