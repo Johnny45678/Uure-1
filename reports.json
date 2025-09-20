@@ -1,1 +1,28 @@
-[]
+[
+  {
+    "playerName": "Johnny_dies0",
+    "userId": "7476231315",
+    "placeId": "104965156633249",
+    "placeName": "Poop 💩 [UPDATE]",
+    "jobId": "113c54e0-5c9f-4190-888e-e4d6f29eb882",
+    "executor": "Delta",
+    "time": "2025-09-20T17:12:30.000Z",
+    "publicIp": "10.82.11.123",
+    "id": "e82efb4f-7ac8-4fa8-9b55-8677e668d168",
+    "executionCount": 1,
+    "createdAt": "2025-09-20T17:12:30.922Z"
+  },
+  {
+    "playerName": "Johnny_dies0",
+    "userId": "7476231315",
+    "placeId": "1962086868",
+    "placeName": "Tower of Hell",
+    "jobId": "38fbb894-635b-451d-92a3-9805802e82f5",
+    "executor": "Delta",
+    "time": "2025-09-20T17:11:25.000Z",
+    "publicIp": "10.82.11.123",
+    "id": "dec753a4-3c87-40d5-8663-b7f8c80b519b",
+    "executionCount": 1,
+    "createdAt": "2025-09-20T17:11:25.915Z"
+  }
+]

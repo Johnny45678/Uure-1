@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, X } from "lucide-react";
 import { Report } from "@shared/schema";
+import { formatTimeTZ } from "@/lib/time";
 
 interface ToastData {
   id: string;
@@ -67,7 +68,7 @@ export function ToastNotification() {
                   {toast.report.publicIp}
                 </span> •{" "}
                 <span data-testid="toast-time">
-                  {toast.timestamp.toLocaleTimeString()}
+                  {formatTimeTZ(toast.timestamp)}
                 </span>
               </p>
             </div>

@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
 import { useMemo, useRef, useEffect } from "react";
+import { dateHourKeyTZ, getLast24HourKeysTZ } from "@/lib/time";
 
 declare global {
   interface Window {
@@ -48,28 +49,28 @@ export function Charts() {
   const hourlyData = useMemo(() => {
     if (!reports) return { labels: [], data: [] };
 
-    const now = new Date();
-    const hours = Array.from({ length: 24 }, (_, i) => {
-      const hour = new Date(now);
-      hour.setHours(now.getHours() - (23 - i), 0, 0, 0);
-      return hour;
-    });
-
-    const hourlyCounts = hours.map(hour => {
-      const nextHour = new Date(hour);
-      nextHour.setHours(hour.getHours() + 1);
-      
+    // Get last 24 UK hour keys (DST-safe)
+    const hourKeys = getLast24HourKeysTZ();
+    
+    // Count reports by hour key
+    const hourlyCounts = hourKeys.map(hourKey => {
       return reports.filter(report => {
-        const reportTime = new Date(report.time);
-        return reportTime >= hour && reportTime < nextHour;
+        return dateHourKeyTZ(report.time) === hourKey;
       }).length;
+    });
+    
+    // Generate labels from hour keys
+    const labels = hourKeys.map(hourKey => {
+      const [datePart, hourPart] = hourKey.split(' ');
+      const hour = parseInt(hourPart, 10);
+      return new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        hour12: true
+      }).format(new Date(2000, 0, 1, hour)); // Use sample date for formatting
     });
 
     return {
-      labels: hours.map(hour => hour.toLocaleTimeString('en-US', { 
-        hour: 'numeric', 
-        hour12: true 
-      })),
+      labels,
       data: hourlyCounts,
     };
   }, [reports]);

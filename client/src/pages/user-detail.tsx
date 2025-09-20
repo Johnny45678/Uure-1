@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowLeft, ExternalLink, MapPin, User, Calendar, Clock, Gamepad2 } from "lucide-react";
 import { Report } from "@shared/schema";
+import { formatDateTimeTZ } from "@/lib/time";
 
 export default function UserDetailPage() {
   const params = useParams();
@@ -201,12 +202,12 @@ export default function UserDetailPage() {
             <div className="flex items-center space-x-2">
               <Calendar className="h-4 w-4 text-muted-foreground" />
               <span className="text-muted-foreground">First Seen:</span>
-              <span>{new Date(userInfo.firstSeen).toLocaleString()}</span>
+              <span>{formatDateTimeTZ(userInfo.firstSeen)}</span>
             </div>
             <div className="flex items-center space-x-2">
               <Clock className="h-4 w-4 text-muted-foreground" />
               <span className="text-muted-foreground">Last Seen:</span>
-              <span>{new Date(userInfo.lastSeen).toLocaleString()}</span>
+              <span>{formatDateTimeTZ(userInfo.lastSeen)}</span>
             </div>
             <div className="flex items-center space-x-2">
               <MapPin className="h-4 w-4 text-muted-foreground" />

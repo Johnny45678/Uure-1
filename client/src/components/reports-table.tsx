@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
+import { formatDateTimeTZ, dateKeyTZ, matchesDateKeyTZ } from "@/lib/time";
 
 type SortField = keyof Report;
 type SortDirection = "asc" | "desc";
@@ -42,9 +43,9 @@ export function ReportsTable() {
       
       let dateMatch = true;
       if (dateFilter) {
-        const filterDate = new Date(dateFilter);
-        const reportDate = new Date(report.time);
-        dateMatch = reportDate.toDateString() === filterDate.toDateString();
+        // Convert filter date to UK timezone key format (YYYY-MM-DD)
+        const filterDateKey = dateFilter; // Already in YYYY-MM-DD format from input
+        dateMatch = matchesDateKeyTZ(report.time, filterDateKey);
       }
 
       return searchMatch && executorMatch && placeMatch && dateMatch;
@@ -386,7 +387,7 @@ export function ReportsTable() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-sm" data-testid="time">
-                      {new Date(report.time).toLocaleString()}
+                      {formatDateTimeTZ(report.time)}
                     </TableCell>
                   </TableRow>
                 ))}

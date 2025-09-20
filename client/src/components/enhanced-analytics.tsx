@@ -9,6 +9,7 @@ import { Report } from "@shared/schema";
 import { useMemo, useRef, useEffect, useState } from "react";
 import { TrendingUp, TrendingDown, Activity, Users, Shield, Download } from "lucide-react";
 import { useSettings } from "@/hooks/use-settings";
+import { hourInTZ, weekdayInTZ, dateKeyTZ, getLastNDaysKeysTZ, formatDateTimeTZ, ukWeekStartKey, getLastNWeekStartKeysTZ } from "@/lib/time";
 
 declare global {
   interface Window {
@@ -61,44 +62,40 @@ export function EnhancedAnalytics() {
       geographic: { regions: [], uniqueIPs: 0 }
     };
 
-    const now = new Date();
     const daysAgo = timeRange === "1d" ? 1 : timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : 90;
-    const cutoffDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-    const filteredReports = reports.filter(r => new Date(r.createdAt) >= cutoffDate);
+    const validDayKeys = new Set(getLastNDaysKeysTZ(daysAgo));
+    const filteredReports = reports.filter(r => validDayKeys.has(dateKeyTZ(r.time)));
 
-    // Trends Analysis
-    const daily = Array.from({ length: daysAgo }, (_, i) => {
-      const date = new Date(now.getTime() - (daysAgo - 1 - i) * 24 * 60 * 60 * 1000);
-      const dayStart = new Date(date.setHours(0, 0, 0, 0));
-      const dayEnd = new Date(date.setHours(23, 59, 59, 999));
-      
+    // Trends Analysis (using UK timezone day boundaries)
+    const dayKeys = getLastNDaysKeysTZ(daysAgo);
+    const daily = dayKeys.map(dateKey => {
       const count = filteredReports.filter(r => {
-        const reportDate = new Date(r.createdAt);
-        return reportDate >= dayStart && reportDate <= dayEnd;
+        return dateKeyTZ(r.time) === dateKey;
       }).length;
       
       return {
-        date: dayStart.toISOString().split('T')[0],
+        date: dateKey,
         count
       };
     });
 
-    // Weekly trends (based on selected time range)
+    // Weekly trends (based on UK calendar weeks, Monday to Sunday, DST-safe)
     const weeksToShow = Math.min(12, Math.ceil(daysAgo / 7));
-    const weekly = Array.from({ length: weeksToShow }, (_, i) => {
-      const weekStart = new Date(now.getTime() - (weeksToShow - 1 - i) * 7 * 24 * 60 * 60 * 1000);
-      weekStart.setHours(0, 0, 0, 0);
-      weekStart.setDate(weekStart.getDate() - weekStart.getDay()); // Start of week
-      
-      const weekEnd = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
-      
+    const weekStartKeys = getLastNWeekStartKeysTZ(weeksToShow);
+    
+    const weekly = weekStartKeys.map(weekStartKey => {
+      // Count reports that belong to this week
       const count = filteredReports.filter(r => {
-        const reportDate = new Date(r.createdAt);
-        return reportDate >= weekStart && reportDate < weekEnd;
+        return ukWeekStartKey(r.time) === weekStartKey;
       }).length;
       
+      // Create label from week start key
+      const weekStart = new Date(weekStartKey + 'T00:00:00.000Z');
+      const weekEnd = new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000);
+      const weekLabel = `${weekStart.getDate()}/${weekStart.getMonth() + 1} - ${weekEnd.getDate()}/${weekEnd.getMonth() + 1}`;
+      
       return {
-        week: `Week ${i + 1}`,
+        week: weekLabel,
         count
       };
     });
@@ -109,9 +106,8 @@ export function EnhancedAnalytics() {
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     
     filteredReports.forEach(report => {
-      const date = new Date(report.createdAt);
-      hourCounts[date.getHours()]++;
-      dayCounts[date.getDay()]++;
+      hourCounts[hourInTZ(report.time)]++;
+      dayCounts[weekdayInTZ(report.time)]++;
     });
     
     const peakHours = hourCounts
@@ -152,11 +148,11 @@ export function EnhancedAnalytics() {
 
     const playerCounts = filteredReports.reduce((acc, report) => {
       if (!acc[report.playerName]) {
-        acc[report.playerName] = { count: 0, lastSeen: report.createdAt.toString() };
+        acc[report.playerName] = { count: 0, lastSeen: report.time.toString() };
       }
       acc[report.playerName].count++;
-      if (new Date(report.createdAt) > new Date(acc[report.playerName].lastSeen)) {
-        acc[report.playerName].lastSeen = report.createdAt.toString();
+      if (new Date(report.time) > new Date(acc[report.playerName].lastSeen)) {
+        acc[report.playerName].lastSeen = report.time.toString();
       }
       return acc;
     }, {} as Record<string, { count: number; lastSeen: string }>);
@@ -165,7 +161,7 @@ export function EnhancedAnalytics() {
       .map(([player, data]) => ({
         player,
         count: data.count,
-        lastSeen: new Date(data.lastSeen).toLocaleDateString()
+        lastSeen: formatDateTimeTZ(data.lastSeen)
       }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
@@ -265,7 +261,7 @@ export function EnhancedAnalytics() {
       const trendChart = new window.Chart(trendChartRef.current, {
         type: 'line',
         data: {
-          labels: analyticsData.trends.daily.map(d => new Date(d.date).toLocaleDateString()),
+          labels: analyticsData.trends.daily.map(d => new Date(d.date + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'Europe/London' })),
           datasets: [{
             label: 'Daily Reports',
             data: analyticsData.trends.daily.map(d => d.count),
@@ -287,16 +283,14 @@ export function EnhancedAnalytics() {
 
     // Heatmap Chart (Hour vs Day)
     if (heatmapChartRef.current && reports) {
-      const now = new Date();
       const daysAgo = timeRange === "1d" ? 1 : timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : 90;
-      const cutoffDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-      const timeFilteredReports = reports.filter(r => new Date(r.createdAt) >= cutoffDate);
+      const validDayKeys = new Set(getLastNDaysKeysTZ(daysAgo));
+      const timeFilteredReports = reports.filter(r => validDayKeys.has(dateKeyTZ(r.time)));
       
       const heatmapData = Array(7).fill(0).map(() => Array(24).fill(0));
       
       timeFilteredReports.forEach((report: Report) => {
-        const date = new Date(report.createdAt);
-        heatmapData[date.getDay()][date.getHours()]++;
+        heatmapData[weekdayInTZ(report.time)][hourInTZ(report.time)]++;
       });
 
       const maxValue = Math.max(...heatmapData.flat());
