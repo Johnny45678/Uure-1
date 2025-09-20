@@ -114,6 +114,12 @@ export function registerRoutes(app: Express): Server {
   // HTTPS Access Control Middleware (after session is initialized)
   // Enable for all environments so users can test the functionality
   app.use((req, res, next) => {
+      // Skip access control for asset requests in development
+      if (process.env.NODE_ENV === 'development' && 
+          (req.path.startsWith('/src/') || req.path.startsWith('/@') || req.path.includes('.'))) {
+        return next();
+      }
+      
       // For testing: treat all connections as HTTPS (remove this in production)
       const isHttps = true; // req.secure || req.headers['x-forwarded-proto'] === 'https';
       const now = Date.now();
