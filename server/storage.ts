@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig } from "@shared/schema";
+import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig, type SavedFilter, type InsertSavedFilter } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { writeFileSync, readFileSync, existsSync } from "fs";
 import session from "express-session";
@@ -27,6 +27,12 @@ export interface IStorage {
   markAlertAsRead(id: string): Promise<void>;
   deleteAlert(id: string): Promise<void>;
   
+  // Saved filter methods
+  getSavedFilters(userId: string): Promise<SavedFilter[]>;
+  createSavedFilter(filter: InsertSavedFilter): Promise<SavedFilter>;
+  updateSavedFilter(id: string, filter: Partial<InsertSavedFilter>): Promise<SavedFilter>;
+  deleteSavedFilter(id: string): Promise<void>;
+  
   clearAllData(): Promise<void>;
   clearReports(): Promise<void>;
   clearUsers(): Promise<void>;
@@ -40,6 +46,7 @@ export class MemStorage implements IStorage {
   private reports: Report[] = [];
   private alertConfigs: AlertConfig[] = [];
   private alerts: Alert[] = [];
+  private savedFilters: SavedFilter[] = [];
   private readonly REPORTS_FILE = 'reports.json';
   private readonly MAX_REPORTS = 500;
   
@@ -328,6 +335,51 @@ export class MemStorage implements IStorage {
     if (alertIndex !== -1) {
       this.alerts.splice(alertIndex, 1);
     }
+  }
+
+  // Saved filter methods
+  async getSavedFilters(userId: string): Promise<SavedFilter[]> {
+    return this.savedFilters
+      .filter(filter => filter.userId === userId)
+      .sort((a, b) => a.name.localeCompare(b.name)); // Sort alphabetically by name
+  }
+
+  async createSavedFilter(insertSavedFilter: InsertSavedFilter): Promise<SavedFilter> {
+    const id = randomUUID();
+    const savedFilter: SavedFilter = {
+      ...insertSavedFilter,
+      id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.savedFilters.push(savedFilter);
+    return savedFilter;
+  }
+
+  async updateSavedFilter(id: string, updates: Partial<InsertSavedFilter>): Promise<SavedFilter> {
+    const filterIndex = this.savedFilters.findIndex(filter => filter.id === id);
+    if (filterIndex === -1) {
+      throw new Error(`Saved filter with id ${id} not found`);
+    }
+
+    const existingFilter = this.savedFilters[filterIndex];
+    const updatedFilter: SavedFilter = {
+      ...existingFilter,
+      ...updates,
+      updatedAt: new Date(),
+    };
+    
+    this.savedFilters[filterIndex] = updatedFilter;
+    return updatedFilter;
+  }
+
+  async deleteSavedFilter(id: string): Promise<void> {
+    const filterIndex = this.savedFilters.findIndex(filter => filter.id === id);
+    if (filterIndex === -1) {
+      throw new Error(`Saved filter with id ${id} not found`);
+    }
+    
+    this.savedFilters.splice(filterIndex, 1);
   }
 }
 

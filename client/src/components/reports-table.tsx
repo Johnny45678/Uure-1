@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -7,12 +7,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin, Download } from "lucide-react";
+import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin, Download, Save, Bookmark, Trash2, Edit } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Report } from "@shared/schema";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Report, SavedFilter, FilterCriteria } from "@shared/schema";
 import { formatDateTimeTZ, dateKeyTZ, matchesDateKeyTZ } from "@/lib/time";
 import { exportToCSV } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 type SortField = keyof Report;
 type SortDirection = "asc" | "desc";
@@ -28,9 +32,71 @@ export function ReportsTable() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
+  // Saved filter state
+  const [selectedSavedFilter, setSelectedSavedFilter] = useState("__none__");
+  const [saveFilterDialog, setSaveFilterDialog] = useState(false);
+  const [saveFilterName, setSaveFilterName] = useState("");
+  const [saveFilterDescription, setSaveFilterDescription] = useState("");
+
   const { data: reports, isLoading } = useQuery<Report[]>({
     queryKey: ["/api/reports"],
     refetchInterval: 5000, // Refresh every 5 seconds
+  });
+
+  // Saved filters query
+  const { data: savedFilters, isLoading: savedFiltersLoading } = useQuery<SavedFilter[]>({
+    queryKey: ["/api/saved-filters"],
+  });
+
+  // Create saved filter mutation
+  const createSavedFilterMutation = useMutation({
+    mutationFn: async (data: { name: string; description?: string; filters: FilterCriteria }) => {
+      return apiRequest("/api/saved-filters", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/saved-filters"] });
+      toast({
+        title: "Filter Saved",
+        description: "Your filter preset has been saved successfully.",
+      });
+      setSaveFilterDialog(false);
+      setSaveFilterName("");
+      setSaveFilterDescription("");
+    },
+    onError: (error) => {
+      toast({
+        title: "Save Failed", 
+        description: "Failed to save filter preset. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete saved filter mutation  
+  const deleteSavedFilterMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest(`/api/saved-filters/${id}`, {
+        method: "DELETE",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/saved-filters"] });
+      toast({
+        title: "Filter Deleted",
+        description: "Filter preset has been deleted successfully.",
+      });
+      setSelectedSavedFilter("__none__");
+    },
+    onError: (error) => {
+      toast({
+        title: "Delete Failed",
+        description: "Failed to delete filter preset. Please try again.",
+        variant: "destructive",
+      });
+    },
   });
 
   const filteredAndSortedReports = useMemo(() => {
@@ -117,6 +183,95 @@ export function ReportsTable() {
       setSortField(field);
       setSortDirection("desc");
     }
+  };
+
+  // Helper function to get current filter state
+  const getCurrentFilterState = (): FilterCriteria => {
+    return {
+      search: search || undefined,
+      executor: executorFilter !== "__all__" ? executorFilter : undefined,
+      placeName: placeFilter !== "__all__" ? placeFilter : undefined,  
+      dateFrom: dateFilter || undefined,
+      dateTo: dateFilter || undefined, // For now, same as dateFrom (single date filter)
+      sortBy: sortField,
+      sortOrder: sortDirection,
+    };
+  };
+
+  // Helper function to apply saved filter
+  const applySavedFilter = (filter: SavedFilter) => {
+    const criteria = filter.filters as FilterCriteria;
+    
+    setSearch(criteria.search || "");
+    setExecutorFilter(criteria.executor || "__all__");
+    setPlaceFilter(criteria.placeName || "__all__");
+    setDateFilter(criteria.dateFrom || "");
+    setSortField(criteria.sortBy || "time");
+    setSortDirection(criteria.sortOrder || "desc");
+    setCurrentPage(1); // Reset to first page
+    setSelectedSavedFilter(filter.id);
+  };
+
+  // Helper function to clear all filters
+  const clearAllFilters = () => {
+    setSearch("");
+    setExecutorFilter("__all__");
+    setPlaceFilter("__all__");
+    setDateFilter("");
+    setSortField("time");
+    setSortDirection("desc");
+    setCurrentPage(1);
+    setSelectedSavedFilter("__none__");
+  };
+
+  // Handle saving current filter state
+  const handleSaveCurrentFilter = () => {
+    if (!saveFilterName.trim()) {
+      toast({
+        title: "Name Required",
+        description: "Please enter a name for your filter preset.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const currentFilters = getCurrentFilterState();
+    const hasActiveFilters = Object.values(currentFilters).some(value => 
+      value !== undefined && value !== "time" && value !== "desc"
+    );
+
+    if (!hasActiveFilters) {
+      toast({
+        title: "No Filters Applied",
+        description: "Please apply some filters before saving.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    createSavedFilterMutation.mutate({
+      name: saveFilterName.trim(),
+      description: saveFilterDescription.trim() || undefined,
+      filters: currentFilters,
+    });
+  };
+
+  // Handle saved filter selection
+  const handleSavedFilterChange = (filterId: string) => {
+    if (filterId === "__none__") {
+      clearAllFilters();
+      return;
+    }
+
+    const filter = savedFilters?.find(f => f.id === filterId);
+    if (filter) {
+      applySavedFilter(filter);
+    }
+  };
+
+  // Handle deleting saved filter
+  const handleDeleteSavedFilter = (filterId: string) => {
+    deleteSavedFilterMutation.mutate(filterId);
   };
 
   const getExecutorColor = (executor: string) => {
@@ -245,6 +400,110 @@ export function ReportsTable() {
           <CardTitle>Filters & Search</CardTitle>
         </CardHeader>
         <CardContent>
+          {/* Saved Filters Row */}
+          <div className="flex items-center justify-between mb-4 pb-4 border-b">
+            <div className="flex items-center space-x-4">
+              <Label htmlFor="saved-filter-select" className="text-sm font-medium">
+                Saved Filters:
+              </Label>
+              <Select 
+                value={selectedSavedFilter} 
+                onValueChange={handleSavedFilterChange}
+                disabled={savedFiltersLoading}
+              >
+                <SelectTrigger className="w-48" data-testid="select-saved-filter">
+                  <SelectValue placeholder="Choose preset..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">None (Clear all)</SelectItem>
+                  {savedFilters?.map(filter => (
+                    <SelectItem key={filter.id} value={filter.id}>
+                      <div className="flex items-center justify-between w-full">
+                        <span>{filter.name}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              
+              {selectedSavedFilter !== "__none__" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleDeleteSavedFilter(selectedSavedFilter)}
+                  disabled={deleteSavedFilterMutation.isPending}
+                  data-testid="button-delete-saved-filter"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+            
+            <div className="flex items-center space-x-2">
+              <Dialog open={saveFilterDialog} onOpenChange={setSaveFilterDialog}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" data-testid="button-save-filter">
+                    <Save className="h-4 w-4 mr-2" />
+                    Save Current Filter
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Save Filter Preset</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <Label htmlFor="filter-name">Name *</Label>
+                      <Input
+                        id="filter-name"
+                        value={saveFilterName}
+                        onChange={(e) => setSaveFilterName(e.target.value)}
+                        placeholder="e.g., High Activity Users"
+                        data-testid="input-filter-name"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="filter-description">Description</Label>
+                      <Textarea
+                        id="filter-description"
+                        value={saveFilterDescription}
+                        onChange={(e) => setSaveFilterDescription(e.target.value)}
+                        placeholder="Optional description of this filter preset..."
+                        rows={3}
+                        data-testid="input-filter-description"
+                      />
+                    </div>
+                    <div className="flex justify-end space-x-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => setSaveFilterDialog(false)}
+                        data-testid="button-cancel-save"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={handleSaveCurrentFilter}
+                        disabled={createSavedFilterMutation.isPending}
+                        data-testid="button-confirm-save"
+                      >
+                        {createSavedFilterMutation.isPending ? "Saving..." : "Save Filter"}
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
+              
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearAllFilters}
+                data-testid="button-clear-filters"
+              >
+                Clear All
+              </Button>
+            </div>
+          </div>
+          
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />

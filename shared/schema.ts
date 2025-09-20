@@ -45,6 +45,17 @@ export const alerts = pgTable("alerts", {
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
 });
 
+export const savedFilters = pgTable("saved_filters", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  filters: jsonb("filters").notNull(), // JSON object containing filter criteria
+  isDefault: boolean("is_default").notNull().default(false), // If this is a system default filter
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -81,6 +92,15 @@ export type AlertConfig = typeof alertConfigs.$inferSelect;
 export type InsertAlert = z.infer<typeof insertAlertSchema>;
 export type Alert = typeof alerts.$inferSelect;
 
+export const insertSavedFilterSchema = createInsertSchema(savedFilters).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertSavedFilter = z.infer<typeof insertSavedFilterSchema>;
+export type SavedFilter = typeof savedFilters.$inferSelect;
+
 export interface ReportStats {
   totalReports: number;
   uniquePlayers: number;
@@ -116,3 +136,18 @@ export interface SuspiciousIpCondition {
 }
 
 export type AlertCondition = NewExecutorCondition | HighActivityCondition | RepeatOffenderCondition | SuspiciousIpCondition;
+
+// Filter criteria interface for saved filters
+export interface FilterCriteria {
+  search?: string; // General search term
+  executor?: string; // Specific executor filter
+  playerName?: string; // Player name filter
+  placeName?: string; // Place name filter  
+  publicIp?: string; // IP address filter
+  minExecutionCount?: number; // Minimum execution count
+  maxExecutionCount?: number; // Maximum execution count
+  dateFrom?: string; // Start date (ISO string)
+  dateTo?: string; // End date (ISO string)
+  sortBy?: 'time' | 'executionCount' | 'playerName' | 'executor'; // Sort field
+  sortOrder?: 'asc' | 'desc'; // Sort direction
+}

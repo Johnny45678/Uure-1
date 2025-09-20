@@ -4,7 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { alertService } from "./alert-service";
 import { setupAuth } from "./auth";
-import { insertReportSchema, insertAlertConfigSchema } from "@shared/schema";
+import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema } from "@shared/schema";
 import { z } from "zod";
 import { randomBytes, timingSafeEqual } from "crypto";
 import { parse as parseUrl } from "url";
@@ -721,6 +721,113 @@ export function registerRoutes(app: Express): Server {
       } else {
         res.status(500).json({ message: 'Failed to delete alert configuration' });
       }
+    }
+  });
+
+  // ==================== SAVED FILTERS API ====================
+  
+  // GET /api/saved-filters - Get saved filters for current user
+  app.get("/api/saved-filters", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      const savedFilters = await storage.getSavedFilters(userId);
+      res.json(savedFilters);
+    } catch (error) {
+      console.error('[SAVED_FILTERS] Error fetching saved filters:', error);
+      res.status(500).json({ message: 'Failed to fetch saved filters' });
+    }
+  });
+  
+  // POST /api/saved-filters - Create saved filter
+  app.post("/api/saved-filters", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      const filterData = {
+        ...req.body,
+        userId
+      };
+      
+      // Validate with Zod schema
+      const validatedData = insertSavedFilterSchema.parse(filterData);
+      
+      const savedFilter = await storage.createSavedFilter(validatedData);
+      res.status(201).json(savedFilter);
+    } catch (error) {
+      console.error('[SAVED_FILTERS] Error creating saved filter:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create saved filter' });
+    }
+  });
+  
+  // PUT /api/saved-filters/:id - Update saved filter
+  app.put("/api/saved-filters/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const filterId = req.params.id;
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      
+      // Verify ownership - get the filter first to check if it belongs to the user
+      const userFilters = await storage.getSavedFilters(userId);
+      const filter = userFilters.find(f => f.id === filterId);
+      
+      if (!filter) {
+        return res.status(404).json({ message: 'Saved filter not found or access denied' });
+      }
+      
+      // Validate partial updates with Zod schema
+      const updates = insertSavedFilterSchema.partial().parse(req.body);
+      
+      const updatedFilter = await storage.updateSavedFilter(filterId, updates);
+      res.json(updatedFilter);
+    } catch (error) {
+      console.error('[SAVED_FILTERS] Error updating saved filter:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Saved filter not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to update saved filter' });
+      }
+    }
+  });
+  
+  // DELETE /api/saved-filters/:id - Delete saved filter
+  app.delete("/api/saved-filters/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const filterId = req.params.id;
+      const userId = req.user?.id || "system-alerts"; // Use consistent user ID
+      
+      // Verify ownership - get the filter first to check if it belongs to the user
+      const userFilters = await storage.getSavedFilters(userId);
+      const filter = userFilters.find(f => f.id === filterId);
+      
+      if (!filter) {
+        return res.status(404).json({ message: 'Saved filter not found or access denied' });
+      }
+      
+      await storage.deleteSavedFilter(filterId);
+      res.json({ message: 'Saved filter deleted successfully' });
+    } catch (error) {
+      console.error('[SAVED_FILTERS] Error deleting saved filter:', error);
+      res.status(500).json({ message: 'Failed to delete saved filter' });
     }
   });
 
