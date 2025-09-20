@@ -4,12 +4,13 @@ import { useSocket } from "@/hooks/use-socket";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Sun, Moon, LogOut, Code, BarChart3, Table, Menu, TrendingUp, Settings } from "lucide-react";
+import { Sun, Moon, LogOut, Code, BarChart3, Table, Menu, TrendingUp, Settings, Gamepad2 } from "lucide-react";
 import { StatsCards } from "@/components/stats-cards";
 import { ReportsTable } from "@/components/reports-table";
 import { Charts } from "@/components/charts";
 import { EnhancedAnalytics } from "@/components/enhanced-analytics";
 import { SettingsPage } from "@/components/settings-page";
+import { ClickerGame } from "@/components/clicker-game";
 import { ToastNotification } from "@/components/toast-notification";
 
 export default function Dashboard() {
@@ -85,6 +86,18 @@ export default function Dashboard() {
                   <Settings className="h-4 w-4" />
                   <span>Settings</span>
                 </button>
+                <button
+                  onClick={() => setActiveSection("games")}
+                  className={`flex items-center space-x-3 px-3 py-2 w-full text-left rounded-md transition-colors ${
+                    activeSection === "games" 
+                      ? "bg-accent text-foreground" 
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                  }`}
+                  data-testid="nav-games"
+                >
+                  <Gamepad2 className="h-4 w-4" />
+                  <span>Games</span>
+                </button>
               </nav>
             </div>
           </SidebarContent>
@@ -153,6 +166,10 @@ export default function Dashboard() {
             
             {activeSection === "settings" && (
               <SettingsPage />
+            )}
+            
+            {activeSection === "games" && (
+              <ClickerGame />
             )}
           </main>
         </div>

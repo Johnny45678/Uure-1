@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/hooks/use-settings";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { 
   Settings, 
   Bell, 
@@ -21,7 +23,10 @@ import {
   Clock, 
   Zap,
   Save,
-  RotateCcw
+  RotateCcw,
+  Key,
+  Copy,
+  RefreshCw
 } from "lucide-react";
 
 interface UserSettings {
@@ -84,7 +89,59 @@ const defaultSettings: UserSettings = {
 export function SettingsPage() {
   const { settings, updateSetting, saveSettings, resetSettings, hasChanges } = useSettings();
   const [isLoading, setIsLoading] = useState(false);
+  const [generatedToken, setGeneratedToken] = useState<string>("");
   const { toast } = useToast();
+
+  // Query to get token info
+  const { data: tokenInfo } = useQuery<{
+    activeTokens: number;
+    tokenLifetime: string;
+    rateLimitWindow: string;
+    rateLimitMaxRequests: number;
+  }>({
+    queryKey: ["/api/auth/token/info"],
+  });
+
+  // Mutation to generate new token
+  const generateTokenMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/auth/token/generate");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setGeneratedToken(data.token);
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/token/info"] });
+      toast({
+        title: "Token generated",
+        description: "New API token has been generated successfully.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to generate token. Please try again.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handleCopyToken = async () => {
+    if (generatedToken) {
+      try {
+        await navigator.clipboard.writeText(generatedToken);
+        toast({
+          title: "Token copied",
+          description: "API token has been copied to clipboard.",
+        });
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: "Failed to copy token. Please copy manually.",
+          variant: "destructive"
+        });
+      }
+    }
+  };
 
   const handleSaveSettings = async () => {
     setIsLoading(true);
@@ -470,6 +527,83 @@ export function SettingsPage() {
                   checked={settings.enableSecurityAlerts}
                   onCheckedChange={(checked) => updateSetting('enableSecurityAlerts', checked)}
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <Key className="h-5 w-5" />
+                <span>API Token Management</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="space-y-2">
+                <Label>Script Authentication</Label>
+                <p className="text-sm text-muted-foreground">
+                  Generate API tokens for your scripts to authenticate with the reporting endpoint.
+                </p>
+              </div>
+
+              {tokenInfo && (
+                <div className="bg-muted p-3 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Active Tokens</p>
+                      <p className="text-sm text-muted-foreground">{tokenInfo.activeTokens} tokens active</p>
+                    </div>
+                    <Badge variant="outline">{tokenInfo.tokenLifetime}</Badge>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <Button 
+                  onClick={() => generateTokenMutation.mutate()}
+                  disabled={generateTokenMutation.isPending}
+                  data-testid="button-generate-token"
+                  className="w-full"
+                >
+                  {generateTokenMutation.isPending ? (
+                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Key className="h-4 w-4 mr-2" />
+                  )}
+                  {generateTokenMutation.isPending ? 'Generating...' : 'Generate New Token'}
+                </Button>
+
+                {generatedToken && (
+                  <div className="space-y-2">
+                    <Label htmlFor="generated-token">Generated Token</Label>
+                    <div className="flex space-x-2">
+                      <Input
+                        id="generated-token"
+                        value={generatedToken}
+                        readOnly
+                        className="font-mono text-xs"
+                        data-testid="input-generated-token"
+                      />
+                      <Button
+                        onClick={handleCopyToken}
+                        variant="outline"
+                        size="icon"
+                        data-testid="button-copy-token"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      ⚠️ Copy this token immediately. For security reasons, it won't be shown again.
+                    </p>
+                  </div>
+                )}
+
+                <div className="bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
+                  <p className="text-yellow-700 dark:text-yellow-300 text-sm">
+                    <strong>Usage:</strong> Include the token in your script requests as the <code>X-Auth-Token</code> header.
+                  </p>
+                </div>
               </div>
             </CardContent>
           </Card>
