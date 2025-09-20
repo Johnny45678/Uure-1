@@ -7,10 +7,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin } from "lucide-react";
+import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin, Download } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
 import { formatDateTimeTZ, dateKeyTZ, matchesDateKeyTZ } from "@/lib/time";
+import { exportToCSV } from "@/lib/utils";
 
 type SortField = keyof Report;
 type SortDirection = "asc" | "desc";
@@ -158,6 +159,39 @@ export function ReportsTable() {
     }
   };
 
+  const handleExportReports = () => {
+    if (!filteredAndSortedReports.length) {
+      alert("No data to export with current filters");
+      return;
+    }
+
+    // Format data for export with user-friendly column names
+    const exportData = filteredAndSortedReports.map(report => ({
+      "Player Name": report.playerName,
+      "User ID": report.userId,
+      "Place Name": report.placeName,
+      "Place ID": report.placeId,
+      "Job ID": report.jobId,
+      "IP Address": report.publicIp,
+      "Executor": report.executor,
+      "Execution Count": report.executionCount,
+      "Report Time": formatDateTimeTZ(report.time),
+      "Created At": formatDateTimeTZ(report.createdAt)
+    }));
+
+    // Create filename with current date and applied filters
+    const filterInfo = [];
+    if (search) filterInfo.push(`search-${search}`);
+    if (executorFilter !== "__all__") filterInfo.push(`executor-${executorFilter}`);
+    if (placeFilter !== "__all__") filterInfo.push(`place-${placeFilter.replace(/ /g, '_')}`);
+    if (dateFilter) filterInfo.push(`date-${dateFilter}`);
+    
+    const filterSuffix = filterInfo.length > 0 ? `_${filterInfo.join('_')}` : '';
+    const filename = `roblox_reports_${new Date().toISOString().split('T')[0]}${filterSuffix}.csv`;
+    
+    exportToCSV(exportData, filename);
+  };
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -249,10 +283,22 @@ export function ReportsTable() {
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle>Unique Users ({filteredAndSortedReports.length})</CardTitle>
-            <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-              <span>Auto-refresh:</span>
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-              <span>ON</span>
+            <div className="flex items-center space-x-4">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportReports}
+                disabled={!filteredAndSortedReports.length}
+                data-testid="button-export-reports"
+              >
+                <Download className="h-4 w-4 mr-2" />
+                Export CSV
+              </Button>
+              <div className="flex items-center space-x-2 text-sm text-muted-foreground">
+                <span>Auto-refresh:</span>
+                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                <span>ON</span>
+              </div>
             </div>
           </div>
         </CardHeader>
