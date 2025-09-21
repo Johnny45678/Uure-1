@@ -20,6 +20,18 @@ export const reports = pgTable("reports", {
   executor: text("executor").notNull(),
   time: timestamp("time").notNull(),
   executionCount: integer("execution_count").notNull().default(1),
+  // Enhanced IP analysis fields
+  isProxy: boolean("is_proxy").default(false),
+  isHosting: boolean("is_hosting").default(false),
+  country: text("country"),
+  countryCode: text("country_code"),
+  region: text("region"),
+  city: text("city"),
+  isp: text("isp"),
+  org: text("org"),
+  timezone: text("timezone"),
+  ipAnalysis: jsonb("ip_analysis"), // Full IP analysis data from provider
+  riskScore: integer("risk_score").default(0), // Calculated risk score (0-100)
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
 });
 
@@ -148,6 +160,59 @@ export interface FilterCriteria {
   maxExecutionCount?: number; // Maximum execution count
   dateFrom?: string; // Start date (ISO string)
   dateTo?: string; // End date (ISO string)
-  sortBy?: 'time' | 'executionCount' | 'playerName' | 'executor'; // Sort field
+  // Enhanced filtering options
+  isProxy?: boolean; // Filter by VPN/proxy status
+  isHosting?: boolean; // Filter by hosting/datacenter
+  country?: string; // Filter by country
+  minRiskScore?: number; // Minimum risk score
+  maxRiskScore?: number; // Maximum risk score
+  sortBy?: 'time' | 'executionCount' | 'playerName' | 'executor' | 'riskScore'; // Sort field
   sortOrder?: 'asc' | 'desc'; // Sort direction
+}
+
+// IP Analysis interface
+export interface IpAnalysisResult {
+  status: 'success' | 'fail';
+  message?: string;
+  query: string;
+  country?: string;
+  countryCode?: string;
+  region?: string;
+  regionName?: string;
+  city?: string;
+  zip?: string;
+  lat?: number;
+  lon?: number;
+  timezone?: string;
+  isp?: string;
+  org?: string;
+  as?: string;
+  proxy?: boolean; // VPN/proxy/Tor detection
+  hosting?: boolean; // Hosting/datacenter detection
+  mobile?: boolean;
+  reverse?: string;
+}
+
+// Enhanced report stats
+export interface EnhancedReportStats {
+  totalReports: number;
+  uniquePlayers: number;
+  topExecutor: string;
+  recentPlace: string;
+  vpnDetection: {
+    totalVpnReports: number;
+    vpnPercentage: number;
+    hostingReports: number;
+    hostingPercentage: number;
+  };
+  riskAnalysis: {
+    avgRiskScore: number;
+    highRiskReports: number; // risk score > 70
+    mediumRiskReports: number; // risk score 30-70
+    lowRiskReports: number; // risk score < 30
+  };
+  geographicData: {
+    topCountries: Array<{ country: string; count: number; percentage: number }>;
+    uniqueCountries: number;
+  };
 }

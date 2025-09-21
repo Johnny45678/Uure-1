@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { alertService } from "./alert-service";
+import { vpnDetectionService } from "./services/vpn-detection";
 import { setupAuth } from "./auth";
 import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema } from "@shared/schema";
 import { z } from "zod";
@@ -372,7 +373,41 @@ export function registerRoutes(app: Express): Server {
       console.log('[REPORT] IP override: client-provided =', reportData.publicIp, ', server-detected =', detectedIp);
       reportData.publicIp = detectedIp;
       
-      const report = await storage.createReport(reportData);
+      // Perform VPN detection and IP analysis
+      let enhancedAnalysis = null;
+      try {
+        console.log('[VPN_DETECTION] Starting analysis for IP:', detectedIp);
+        enhancedAnalysis = await vpnDetectionService.getEnhancedAnalysis(detectedIp);
+        console.log('[VPN_DETECTION] Analysis complete:', {
+          ip: detectedIp,
+          isProxy: enhancedAnalysis.analysis.proxy,
+          isHosting: enhancedAnalysis.analysis.hosting,
+          country: enhancedAnalysis.analysis.country,
+          riskScore: enhancedAnalysis.riskScore,
+          riskLevel: enhancedAnalysis.riskLevel
+        });
+      } catch (vpnError) {
+        console.error('[VPN_DETECTION] Failed to analyze IP:', vpnError);
+        // Continue without VPN data if analysis fails
+      }
+      
+      // Enhance report data with VPN analysis
+      const enhancedReportData = {
+        ...reportData,
+        isProxy: enhancedAnalysis?.analysis.proxy || false,
+        isHosting: enhancedAnalysis?.analysis.hosting || false,
+        country: enhancedAnalysis?.analysis.country || null,
+        countryCode: enhancedAnalysis?.analysis.countryCode || null,
+        region: enhancedAnalysis?.analysis.regionName || null,
+        city: enhancedAnalysis?.analysis.city || null,
+        isp: enhancedAnalysis?.analysis.isp || null,
+        org: enhancedAnalysis?.analysis.org || null,
+        timezone: enhancedAnalysis?.analysis.timezone || null,
+        ipAnalysis: enhancedAnalysis?.analysis || null,
+        riskScore: enhancedAnalysis?.riskScore || 0
+      };
+      
+      const report = await storage.createReport(enhancedReportData);
       console.log('[REPORT] Created report:', {
         id: report.id,
         executionCount: report.executionCount,

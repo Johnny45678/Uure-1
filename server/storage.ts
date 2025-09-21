@@ -71,6 +71,18 @@ export class MemStorage implements IStorage {
           time: new Date(report.time),
           createdAt: new Date(report.createdAt),
           executionCount: report.executionCount || 1, // Default to 1 for backward compatibility
+          // Add VPN detection fields for backward compatibility
+          isProxy: report.isProxy ?? false,
+          isHosting: report.isHosting ?? false,
+          country: report.country ?? null,
+          countryCode: report.countryCode ?? null,
+          region: report.region ?? null,
+          city: report.city ?? null,
+          isp: report.isp ?? null,
+          org: report.org ?? null,
+          timezone: report.timezone ?? null,
+          ipAnalysis: report.ipAnalysis ?? null,
+          riskScore: report.riskScore ?? 0,
         }));
       }
     } catch (error) {
@@ -160,6 +172,18 @@ export class MemStorage implements IStorage {
         executionCount: 1,
         createdAt: new Date(),
         publicIp: insertReport.publicIp || 'Unknown',
+        // Ensure VPN detection fields have proper defaults
+        isProxy: insertReport.isProxy ?? false,
+        isHosting: insertReport.isHosting ?? false,
+        country: insertReport.country ?? null,
+        countryCode: insertReport.countryCode ?? null,
+        region: insertReport.region ?? null,
+        city: insertReport.city ?? null,
+        isp: insertReport.isp ?? null,
+        org: insertReport.org ?? null,
+        timezone: insertReport.timezone ?? null,
+        ipAnalysis: insertReport.ipAnalysis ?? null,
+        riskScore: insertReport.riskScore ?? 0,
       };
 
       console.log('[STORAGE] Creating new report:', {
@@ -349,6 +373,8 @@ export class MemStorage implements IStorage {
     const savedFilter: SavedFilter = {
       ...insertSavedFilter,
       id,
+      description: insertSavedFilter.description ?? null,
+      isDefault: insertSavedFilter.isDefault ?? false,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
