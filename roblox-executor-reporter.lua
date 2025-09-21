@@ -1,10 +1,11 @@
 --[[
-    Enhanced Roblox Executor Reporting System
-    Version: 2.0.0
+    Enhanced Roblox Executor Reporting System with Targeted Announcements
+    Version: 2.1.0
     Author: Security Team
     
     This script provides secure, robust reporting of executor usage with comprehensive
-    error handling, retry logic, and detailed logging capabilities.
+    error handling, retry logic, detailed logging capabilities, and real-time
+    targeted announcement delivery system.
     
     SETUP INSTRUCTIONS:
     1. Get your AUTH_TOKEN from your dashboard at: https://your-domain.com/dashboard
@@ -19,6 +20,14 @@
     - Input validation and sanitization
     - Comprehensive error handling
     - Real-time logging and feedback
+    
+    NEW ANNOUNCEMENT FEATURES:
+    - Real-time WebSocket connection for targeted announcements
+    - User-specific announcement filtering based on userId
+    - Professional GUI display with animations and styling
+    - Configurable auto-dismiss timing and positioning
+    - Comprehensive announcement management API
+    - Automatic reconnection and error recovery
 ]]
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -52,6 +61,12 @@ local CONFIG = {
     ENABLE_EXECUTOR_DETECTION = true,
     ENABLE_DUPLICATE_PROTECTION = true,
     ENABLE_PERFORMANCE_METRICS = true,
+    
+    -- Announcement System Configuration
+    ENABLE_ANNOUNCEMENTS = true,
+    ANNOUNCEMENT_DISPLAY_TIME = 10, -- Auto-dismiss time in seconds (0 = manual close only)
+    ANNOUNCEMENT_GUI_POSITION = {x = 0.5, y = 0.1}, -- Center top of screen (0-1 scale)
+    ANNOUNCEMENT_WEBSOCKET_RECONNECT_DELAY = 5, -- Seconds between reconnection attempts
 }
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -460,6 +475,568 @@ function HttpClient:makeRequest(url, method, headers, body, retryCount)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
+-- WEBSOCKET CLIENT FOR ANNOUNCEMENTS
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+local WebSocketClient = {}
+WebSocketClient.connection = nil
+WebSocketClient.connected = false
+WebSocketClient.reconnectTimer = nil
+WebSocketClient.lastHeartbeat = 0
+
+function WebSocketClient:getWebSocketUrl()
+    if not CONFIG.API_BASE_URL then
+        return nil
+    end
+    
+    -- Convert HTTP(S) URL to WebSocket URL
+    local wsUrl = CONFIG.API_BASE_URL:gsub("^https://", "wss://"):gsub("^http://", "ws://")
+    return wsUrl .. "/ws/announcements"
+end
+
+function WebSocketClient:connect()
+    if not CONFIG.ENABLE_ANNOUNCEMENTS then
+        Logger:debug("Announcements disabled, skipping WebSocket connection")
+        return false
+    end
+    
+    if not CONFIG.AUTH_TOKEN or CONFIG.AUTH_TOKEN == "" then
+        Logger:error("Cannot connect to WebSocket: AUTH_TOKEN not configured")
+        return false
+    end
+    
+    local wsUrl = self:getWebSocketUrl()
+    if not wsUrl then
+        Logger:error("Cannot connect to WebSocket: Invalid API_BASE_URL")
+        return false
+    end
+    
+    Logger:info("Attempting to connect to WebSocket", {url = wsUrl})
+    
+    -- Try different WebSocket implementations
+    local wsSuccess, wsError = pcall(function()
+        -- Check for different WebSocket implementations available in Roblox executors
+        if syn and syn.websocket then
+            Logger:debug("Using syn.websocket")
+            self.connection = syn.websocket.connect(wsUrl)
+        elseif WebSocket then
+            Logger:debug("Using WebSocket")
+            self.connection = WebSocket.new(wsUrl)
+        elseif websocket then
+            Logger:debug("Using websocket")
+            self.connection = websocket(wsUrl)
+        else
+            error("No WebSocket implementation available")
+        end
+    end)
+    
+    if not wsSuccess then
+        Logger:error("Failed to create WebSocket connection", {error = wsError})
+        self:scheduleReconnect()
+        return false
+    end
+    
+    -- Set up event handlers
+    self:setupEventHandlers()
+    
+    return true
+end
+
+function WebSocketClient:setupEventHandlers()
+    if not self.connection then return end
+    
+    -- Handle connection opened
+    if self.connection.OnMessage then
+        self.connection.OnMessage:Connect(function(message)
+            self:handleMessage(message)
+        end)
+    elseif self.connection.onmessage then
+        self.connection.onmessage = function(message)
+            self:handleMessage(message.data or message)
+        end
+    end
+    
+    -- Handle connection opened
+    if self.connection.OnOpen then
+        self.connection.OnOpen:Connect(function()
+            self:handleOpen()
+        end)
+    elseif self.connection.onopen then
+        self.connection.onopen = function()
+            self:handleOpen()
+        end
+    end
+    
+    -- Handle connection closed
+    if self.connection.OnClose then
+        self.connection.OnClose:Connect(function(code, reason)
+            self:handleClose(code, reason)
+        end)
+    elseif self.connection.onclose then
+        self.connection.onclose = function(event)
+            self:handleClose(event.code, event.reason)
+        end
+    end
+    
+    -- Handle errors
+    if self.connection.OnError then
+        self.connection.OnError:Connect(function(error)
+            self:handleError(error)
+        end)
+    elseif self.connection.onerror then
+        self.connection.onerror = function(error)
+            self:handleError(error)
+        end
+    end
+end
+
+function WebSocketClient:handleOpen()
+    Logger:info("WebSocket connected successfully")
+    self.connected = true
+    self.lastHeartbeat = tick()
+    
+    -- Send authentication message
+    self:authenticate()
+    
+    -- Cancel any pending reconnection
+    if self.reconnectTimer then
+        task.cancel(self.reconnectTimer)
+        self.reconnectTimer = nil
+    end
+end
+
+function WebSocketClient:authenticate()
+    local authMessage = {
+        type = "AUTH",
+        token = CONFIG.AUTH_TOKEN,
+        clientType = "EXECUTOR_REPORTER",
+        version = "2.1.0"
+    }
+    
+    local success, jsonMessage = pcall(function()
+        return game:GetService("HttpService"):JSONEncode(authMessage)
+    end)
+    
+    if success then
+        self:sendMessage(jsonMessage)
+        Logger:debug("Authentication message sent")
+    else
+        Logger:error("Failed to encode authentication message")
+    end
+end
+
+function WebSocketClient:handleMessage(message)
+    self.lastHeartbeat = tick()
+    
+    Logger:debug("Received WebSocket message", {message = message})
+    
+    local success, data = pcall(function()
+        return game:GetService("HttpService"):JSONDecode(message)
+    end)
+    
+    if not success then
+        Logger:warn("Failed to parse WebSocket message as JSON", {message = message})
+        return
+    end
+    
+    -- Handle different message types
+    if data.type == "AUTH_SUCCESS" then
+        Logger:info("WebSocket authentication successful")
+    elseif data.type == "AUTH_FAILED" then
+        Logger:error("WebSocket authentication failed", {reason = data.reason})
+        self:disconnect()
+    elseif data.type == "NEW_TARGETED_ANNOUNCEMENT" then
+        Logger:info("Received targeted announcement", {id = data.id, title = data.title})
+        AnnouncementManager:processAnnouncement(data)
+    elseif data.type == "HEARTBEAT" then
+        Logger:debug("Received heartbeat")
+    else
+        Logger:debug("Unknown message type", {type = data.type})
+    end
+end
+
+function WebSocketClient:handleClose(code, reason)
+    Logger:warn("WebSocket connection closed", {code = code, reason = reason})
+    self.connected = false
+    self.connection = nil
+    
+    -- Schedule reconnection unless explicitly disconnected
+    if CONFIG.ENABLE_ANNOUNCEMENTS then
+        self:scheduleReconnect()
+    end
+end
+
+function WebSocketClient:handleError(error)
+    Logger:error("WebSocket error", {error = error})
+    self.connected = false
+    self:scheduleReconnect()
+end
+
+function WebSocketClient:sendMessage(message)
+    if not self.connected or not self.connection then
+        Logger:warn("Cannot send message: WebSocket not connected")
+        return false
+    end
+    
+    local success, error = pcall(function()
+        if self.connection.Send then
+            self.connection:Send(message)
+        elseif self.connection.send then
+            self.connection.send(message)
+        else
+            error("No send method available")
+        end
+    end)
+    
+    if not success then
+        Logger:error("Failed to send WebSocket message", {error = error})
+        return false
+    end
+    
+    return true
+end
+
+function WebSocketClient:scheduleReconnect()
+    if self.reconnectTimer then
+        return -- Already scheduled
+    end
+    
+    Logger:info("Scheduling WebSocket reconnection in " .. CONFIG.ANNOUNCEMENT_WEBSOCKET_RECONNECT_DELAY .. " seconds")
+    
+    self.reconnectTimer = task.delay(CONFIG.ANNOUNCEMENT_WEBSOCKET_RECONNECT_DELAY, function()
+        self.reconnectTimer = nil
+        
+        if CONFIG.ENABLE_ANNOUNCEMENTS and not self.connected then
+            Logger:info("Attempting WebSocket reconnection")
+            self:connect()
+        end
+    end)
+end
+
+function WebSocketClient:disconnect()
+    Logger:info("Disconnecting WebSocket")
+    self.connected = false
+    
+    if self.reconnectTimer then
+        task.cancel(self.reconnectTimer)
+        self.reconnectTimer = nil
+    end
+    
+    if self.connection then
+        pcall(function()
+            if self.connection.Close then
+                self.connection:Close()
+            elseif self.connection.close then
+                self.connection.close()
+            end
+        end)
+        self.connection = nil
+    end
+end
+
+function WebSocketClient:isConnected()
+    return self.connected and self.connection ~= nil
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- ANNOUNCEMENT MANAGEMENT SYSTEM
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+local AnnouncementManager = {}
+AnnouncementManager.activeAnnouncements = {}
+AnnouncementManager.currentUserId = nil
+
+function AnnouncementManager:init()
+    Logger:debug("Initializing Announcement Manager")
+    
+    -- Get current user ID
+    local success = pcall(function()
+        local Players = game:GetService("Players")
+        if Players and Players.LocalPlayer then
+            self.currentUserId = tostring(Players.LocalPlayer.UserId)
+            Logger:info("Current user ID: " .. self.currentUserId)
+        end
+    end)
+    
+    if not success or not self.currentUserId then
+        Logger:warn("Failed to get current user ID")
+        self.currentUserId = "0"
+    end
+end
+
+function AnnouncementManager:processAnnouncement(announcementData)
+    if not CONFIG.ENABLE_ANNOUNCEMENTS then
+        Logger:debug("Announcements disabled, ignoring announcement")
+        return
+    end
+    
+    Logger:info("Processing announcement", {
+        id = announcementData.id,
+        title = announcementData.title
+    })
+    
+    -- Validate announcement data
+    if not self:validateAnnouncementData(announcementData) then
+        Logger:error("Invalid announcement data received")
+        return
+    end
+    
+    -- Check if this announcement targets the current user
+    if not self:isTargetedToUser(announcementData.targetCriteria) then
+        Logger:debug("Announcement not targeted to current user", {
+            userId = self.currentUserId,
+            targetCriteria = announcementData.targetCriteria
+        })
+        return
+    end
+    
+    Logger:info("Announcement is targeted to current user, displaying GUI")
+    
+    -- Display the announcement
+    self:displayAnnouncement(announcementData)
+end
+
+function AnnouncementManager:validateAnnouncementData(data)
+    if not data or type(data) ~= "table" then
+        return false
+    end
+    
+    if not data.id or type(data.id) ~= "string" or #data.id == 0 then
+        Logger:error("Announcement missing valid ID")
+        return false
+    end
+    
+    if not data.title or type(data.title) ~= "string" or #data.title == 0 then
+        Logger:error("Announcement missing valid title")
+        return false
+    end
+    
+    if not data.message or type(data.message) ~= "string" or #data.message == 0 then
+        Logger:error("Announcement missing valid message")
+        return false
+    end
+    
+    if not data.targetCriteria or type(data.targetCriteria) ~= "table" then
+        Logger:error("Announcement missing valid targetCriteria")
+        return false
+    end
+    
+    return true
+end
+
+function AnnouncementManager:isTargetedToUser(targetCriteria)
+    if not self.currentUserId then
+        Logger:warn("Cannot check targeting: current user ID not available")
+        return false
+    end
+    
+    -- Check if user is in specificUsers array
+    if targetCriteria.specificUsers and type(targetCriteria.specificUsers) == "table" then
+        for _, targetUserId in ipairs(targetCriteria.specificUsers) do
+            if tostring(targetUserId) == self.currentUserId then
+                Logger:debug("User found in specificUsers list")
+                return true
+            end
+        end
+    end
+    
+    -- Future: Could add other targeting criteria here (all users, by group, etc.)
+    
+    Logger:debug("User not found in targeting criteria")
+    return false
+end
+
+function AnnouncementManager:displayAnnouncement(announcementData)
+    Logger:info("Creating announcement GUI", {id = announcementData.id})
+    
+    local success, gui = pcall(function()
+        return self:createAnnouncementGUI(announcementData)
+    end)
+    
+    if not success then
+        Logger:error("Failed to create announcement GUI", {error = gui})
+        return
+    end
+    
+    -- Store active announcement
+    self.activeAnnouncements[announcementData.id] = {
+        gui = gui,
+        data = announcementData,
+        createdAt = tick()
+    }
+    
+    -- Set up auto-dismiss if configured
+    if CONFIG.ANNOUNCEMENT_DISPLAY_TIME > 0 then
+        task.delay(CONFIG.ANNOUNCEMENT_DISPLAY_TIME, function()
+            self:dismissAnnouncement(announcementData.id)
+        end)
+    end
+    
+    Logger:info("Announcement GUI displayed successfully")
+end
+
+function AnnouncementManager:createAnnouncementGUI(announcementData)
+    local Players = game:GetService("Players")
+    local TweenService = game:GetService("TweenService")
+    local localPlayer = Players.LocalPlayer
+    
+    if not localPlayer then
+        error("LocalPlayer not available")
+    end
+    
+    local playerGui = localPlayer:WaitForChild("PlayerGui", 5)
+    if not playerGui then
+        error("PlayerGui not available")
+    end
+    
+    -- Create main ScreenGui
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "AnnouncementGUI_" .. announcementData.id
+    screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screenGui.Parent = playerGui
+    
+    -- Create main frame
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "AnnouncementFrame"
+    mainFrame.Size = UDim2.new(0, 400, 0, 150)
+    mainFrame.Position = UDim2.new(CONFIG.ANNOUNCEMENT_GUI_POSITION.x, -200, CONFIG.ANNOUNCEMENT_GUI_POSITION.y, 0)
+    mainFrame.AnchorPoint = Vector2.new(0.5, 0)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.ZIndex = 1000
+    mainFrame.Parent = screenGui
+    
+    -- Add rounded corners
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 12)
+    corner.Parent = mainFrame
+    
+    -- Add border effect
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 215, 0) -- Gold border
+    stroke.Thickness = 2
+    stroke.Parent = mainFrame
+    
+    -- Add gradient background
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = ColorSequence.new{
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(50, 50, 50)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 30, 30))
+    }
+    gradient.Rotation = 90
+    gradient.Parent = mainFrame
+    
+    -- Title label
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Name = "TitleLabel"
+    titleLabel.Size = UDim2.new(1, -20, 0, 30)
+    titleLabel.Position = UDim2.new(0, 10, 0, 10)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Text = Validator:sanitizeString(announcementData.title, 100)
+    titleLabel.TextColor3 = Color3.fromRGB(255, 215, 0) -- Gold text
+    titleLabel.TextScaled = true
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.ZIndex = 1001
+    titleLabel.Parent = mainFrame
+    
+    -- Message label
+    local messageLabel = Instance.new("TextLabel")
+    messageLabel.Name = "MessageLabel"
+    messageLabel.Size = UDim2.new(1, -20, 0, 80)
+    messageLabel.Position = UDim2.new(0, 10, 0, 45)
+    messageLabel.BackgroundTransparency = 1
+    messageLabel.Text = Validator:sanitizeString(announcementData.message, 500)
+    messageLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    messageLabel.TextScaled = true
+    messageLabel.Font = Enum.Font.Gotham
+    messageLabel.TextWrapped = true
+    messageLabel.ZIndex = 1001
+    messageLabel.Parent = mainFrame
+    
+    -- Close button
+    local closeButton = Instance.new("TextButton")
+    closeButton.Name = "CloseButton"
+    closeButton.Size = UDim2.new(0, 30, 0, 30)
+    closeButton.Position = UDim2.new(1, -35, 0, 5)
+    closeButton.BackgroundColor3 = Color3.fromRGB(220, 53, 69) -- Red
+    closeButton.Text = "✕"
+    closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeButton.TextScaled = true
+    closeButton.Font = Enum.Font.GothamBold
+    closeButton.ZIndex = 1002
+    closeButton.Parent = mainFrame
+    
+    -- Close button corner
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 6)
+    closeCorner.Parent = closeButton
+    
+    -- Close button functionality
+    closeButton.MouseButton1Click:Connect(function()
+        Logger:info("User manually closed announcement", {id = announcementData.id})
+        self:dismissAnnouncement(announcementData.id)
+    end)
+    
+    -- Entrance animation
+    mainFrame.Position = UDim2.new(CONFIG.ANNOUNCEMENT_GUI_POSITION.x, -200, CONFIG.ANNOUNCEMENT_GUI_POSITION.y, -200)
+    
+    local slideInTween = TweenService:Create(
+        mainFrame,
+        TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        {Position = UDim2.new(CONFIG.ANNOUNCEMENT_GUI_POSITION.x, -200, CONFIG.ANNOUNCEMENT_GUI_POSITION.y, 0)}
+    )
+    slideInTween:Play()
+    
+    return screenGui
+end
+
+function AnnouncementManager:dismissAnnouncement(announcementId)
+    local announcement = self.activeAnnouncements[announcementId]
+    if not announcement then
+        Logger:debug("Announcement not found for dismissal", {id = announcementId})
+        return
+    end
+    
+    Logger:info("Dismissing announcement", {id = announcementId})
+    
+    local TweenService = game:GetService("TweenService")
+    local gui = announcement.gui
+    
+    if gui and gui.Parent then
+        local mainFrame = gui:FindFirstChild("AnnouncementFrame")
+        if mainFrame then
+            -- Slide out animation
+            local slideOutTween = TweenService:Create(
+                mainFrame,
+                TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.In),
+                {Position = UDim2.new(CONFIG.ANNOUNCEMENT_GUI_POSITION.x, -200, CONFIG.ANNOUNCEMENT_GUI_POSITION.y, -200)}
+            )
+            
+            slideOutTween.Completed:Connect(function()
+                gui:Destroy()
+            end)
+            slideOutTween:Play()
+        else
+            gui:Destroy()
+        end
+    end
+    
+    -- Remove from active announcements
+    self.activeAnnouncements[announcementId] = nil
+    
+    Logger:debug("Announcement dismissed successfully")
+end
+
+function AnnouncementManager:dismissAllAnnouncements()
+    Logger:info("Dismissing all active announcements")
+    
+    for announcementId, _ in pairs(self.activeAnnouncements) do
+        self:dismissAnnouncement(announcementId)
+    end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
 -- MAIN REPORTER CLASS
 -- ═══════════════════════════════════════════════════════════════════════════════
 
@@ -467,7 +1044,7 @@ local ExecutorReporter = {}
 ExecutorReporter.reportCache = {}
 
 function ExecutorReporter:init()
-    Logger:info("Initializing Enhanced Executor Reporter v2.0.0")
+    Logger:info("Initializing Enhanced Executor Reporter v2.1.0 with Announcement Support")
     
     -- Validate configuration
     if not CONFIG.AUTH_TOKEN or CONFIG.AUTH_TOKEN == "" then
@@ -486,6 +1063,25 @@ function ExecutorReporter:init()
     end
     
     Logger:info("Configuration validated successfully")
+    
+    -- Initialize announcement system if enabled
+    if CONFIG.ENABLE_ANNOUNCEMENTS then
+        Logger:info("Initializing announcement system")
+        AnnouncementManager:init()
+        
+        -- Start WebSocket connection
+        task.delay(2, function() -- Small delay to ensure everything is loaded
+            local success = WebSocketClient:connect()
+            if success then
+                Logger:info("WebSocket connection initiated for announcements")
+            else
+                Logger:warn("Failed to initiate WebSocket connection for announcements")
+            end
+        end)
+    else
+        Logger:info("Announcement system disabled via configuration")
+    end
+    
     return true
 end
 
@@ -594,7 +1190,7 @@ function ExecutorReporter:submitReport()
     local headers = {
         ["Content-Type"] = "application/json",
         ["X-Auth-Token"] = CONFIG.AUTH_TOKEN,
-        ["User-Agent"] = "Enhanced-Executor-Reporter/2.0.0"
+        ["User-Agent"] = "Enhanced-Executor-Reporter/2.1.0"
     }
     
     -- Convert to JSON
@@ -721,7 +1317,7 @@ function API:testConnection()
     local url = CONFIG.API_BASE_URL .. "/api/auth/token/info"
     local headers = {
         ["X-Auth-Token"] = CONFIG.AUTH_TOKEN,
-        ["User-Agent"] = "Enhanced-Executor-Reporter/2.0.0"
+        ["User-Agent"] = "Enhanced-Executor-Reporter/2.1.0"
     }
     
     local success, response = HttpClient:makeRequest(url, "GET", headers)
@@ -735,6 +1331,76 @@ function API:testConnection()
     end
 end
 
+-- Announcement System API
+function API:getAnnouncementStatus()
+    return {
+        enabled = CONFIG.ENABLE_ANNOUNCEMENTS,
+        websocketConnected = WebSocketClient:isConnected(),
+        activeAnnouncements = #AnnouncementManager.activeAnnouncements,
+        currentUserId = AnnouncementManager.currentUserId
+    }
+end
+
+function API:enableAnnouncements()
+    CONFIG.ENABLE_ANNOUNCEMENTS = true
+    Logger:info("Announcements enabled via API")
+    
+    if not WebSocketClient:isConnected() then
+        Logger:info("Attempting to connect WebSocket")
+        task.spawn(function()
+            WebSocketClient:connect()
+        end)
+    end
+    
+    return true, "Announcements enabled"
+end
+
+function API:disableAnnouncements()
+    CONFIG.ENABLE_ANNOUNCEMENTS = false
+    Logger:info("Announcements disabled via API")
+    
+    -- Disconnect WebSocket
+    WebSocketClient:disconnect()
+    
+    -- Dismiss all active announcements
+    AnnouncementManager:dismissAllAnnouncements()
+    
+    return true, "Announcements disabled"
+end
+
+function API:reconnectWebSocket()
+    Logger:info("Manual WebSocket reconnection requested")
+    
+    WebSocketClient:disconnect()
+    wait(1)
+    
+    local success = WebSocketClient:connect()
+    if success then
+        return true, "WebSocket reconnection initiated"
+    else
+        return false, "Failed to reconnect WebSocket"
+    end
+end
+
+function API:dismissAllAnnouncements()
+    AnnouncementManager:dismissAllAnnouncements()
+    Logger:info("All announcements dismissed via API")
+    return true, "All announcements dismissed"
+end
+
+function API:getActiveAnnouncements()
+    local announcements = {}
+    for id, announcement in pairs(AnnouncementManager.activeAnnouncements) do
+        table.insert(announcements, {
+            id = id,
+            title = announcement.data.title,
+            message = announcement.data.message,
+            createdAt = announcement.createdAt
+        })
+    end
+    return announcements
+end
+
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- USAGE EXAMPLES AND IMMEDIATE EXECUTION
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -742,42 +1408,111 @@ end
 -- Make the API globally available
 getgenv().ExecutorReporter = API
 
-Logger:info("Enhanced Executor Reporter loaded successfully")
+Logger:info("Enhanced Executor Reporter v2.1.0 with Announcement Support loaded successfully")
 Logger:info("Usage examples:")
 Logger:info("  ExecutorReporter:report() -- Submit a report")
 Logger:info("  ExecutorReporter:testConnection() -- Test API connection") 
 Logger:info("  ExecutorReporter:getLogs() -- Get recent logs")
 Logger:info("  ExecutorReporter:getConfig() -- View current configuration")
+Logger:info("")
+Logger:info("Announcement System examples:")
+Logger:info("  ExecutorReporter:getAnnouncementStatus() -- Check announcement system status")
+Logger:info("  ExecutorReporter:enableAnnouncements() -- Enable announcement system")
+Logger:info("  ExecutorReporter:disableAnnouncements() -- Disable announcement system")
+Logger:info("  ExecutorReporter:reconnectWebSocket() -- Manually reconnect WebSocket")
+Logger:info("  ExecutorReporter:dismissAllAnnouncements() -- Dismiss all announcements")
+Logger:info("  ExecutorReporter:getActiveAnnouncements() -- Get list of active announcements")
 
--- Auto-submit report if AUTH_TOKEN is properly configured
-if CONFIG.AUTH_TOKEN and CONFIG.AUTH_TOKEN ~= "" and CONFIG.API_BASE_URL ~= "https://your-domain.com" then
-    Logger:info("Auto-submitting report...")
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- BOOTSTRAP INITIALIZATION
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+-- Initialize the system properly with error handling
+local function bootstrap()
+    Logger:info("Starting Enhanced Executor Reporter v2.1.0 bootstrap process")
     
-    spawn(function()
-        wait(1) -- Small delay to ensure everything is loaded
-        local success, message = API:report()
+    -- Step 1: Initialize Announcement Manager
+    if CONFIG.ENABLE_ANNOUNCEMENTS then
+        Logger:info("Initializing Announcement Manager...")
+        local initSuccess = pcall(function()
+            AnnouncementManager:init()
+        end)
         
-        if success then
-            Logger:info("✅ Auto-report successful: " .. message)
-            if CONFIG.LOG_TO_CONSOLE then
-                print("✅ Executor usage reported successfully!")
-            end
+        if not initSuccess then
+            Logger:error("Failed to initialize Announcement Manager")
+            CONFIG.ENABLE_ANNOUNCEMENTS = false
         else
-            Logger:error("❌ Auto-report failed: " .. message)
-            if CONFIG.LOG_TO_CONSOLE then
-                print("❌ Failed to report executor usage: " .. message)
-                print("💡 Check your AUTH_TOKEN and API_BASE_URL configuration")
-            end
+            Logger:info("Announcement Manager initialized successfully")
         end
-    end)
-else
-    Logger:warn("Auto-report skipped: AUTH_TOKEN or API_BASE_URL not configured")
-    if CONFIG.LOG_TO_CONSOLE then
-        print("⚠️  Enhanced Executor Reporter loaded but auto-report is disabled")
-        print("🔧 Please configure AUTH_TOKEN and API_BASE_URL in the script")
-        print("📖 See setup instructions at the top of the script")
     end
+    
+    -- Step 2: Wait for Players.LocalPlayer to be available
+    local function waitForLocalPlayer()
+        local Players = game:GetService("Players")
+        local startTime = tick()
+        local timeout = 10 -- 10 second timeout
+        
+        while not Players.LocalPlayer and (tick() - startTime) < timeout do
+            task.wait(0.1)
+        end
+        
+        return Players.LocalPlayer ~= nil
+    end
+    
+    -- Step 3: Initialize WebSocket connection if announcements are enabled
+    if CONFIG.ENABLE_ANNOUNCEMENTS then
+        task.delay(2, function() -- Delay to ensure game is fully loaded
+            if waitForLocalPlayer() then
+                Logger:info("LocalPlayer available, attempting WebSocket connection...")
+                local connectSuccess = pcall(function()
+                    WebSocketClient:connect()
+                end)
+                
+                if connectSuccess then
+                    Logger:info("WebSocket connection attempt completed")
+                else
+                    Logger:warn("WebSocket connection attempt failed")
+                end
+            else
+                Logger:warn("LocalPlayer not available after timeout, skipping WebSocket connection")
+            end
+        end)
+    end
+    
+    -- Step 4: Auto-submit report if properly configured
+    if CONFIG.AUTH_TOKEN and CONFIG.AUTH_TOKEN ~= "" and CONFIG.API_BASE_URL ~= "https://your-domain.com" then
+        Logger:info("Auto-submitting report...")
+        
+        task.delay(1, function() -- Small delay to ensure everything is loaded
+            local success, message = API:report()
+            
+            if success then
+                Logger:info("✅ Auto-report successful: " .. message)
+                if CONFIG.LOG_TO_CONSOLE then
+                    print("✅ Executor usage reported successfully!")
+                end
+            else
+                Logger:error("❌ Auto-report failed: " .. message)
+                if CONFIG.LOG_TO_CONSOLE then
+                    print("❌ Failed to report executor usage: " .. message)
+                    print("💡 Check your AUTH_TOKEN and API_BASE_URL configuration")
+                end
+            end
+        end)
+    else
+        Logger:warn("Auto-report skipped: AUTH_TOKEN or API_BASE_URL not configured")
+        if CONFIG.LOG_TO_CONSOLE then
+            print("⚠️  Enhanced Executor Reporter loaded but auto-report is disabled")
+            print("🔧 Please configure AUTH_TOKEN and API_BASE_URL in the script")
+            print("📖 See setup instructions at the top of the script")
+        end
+    end
+    
+    Logger:info("Bootstrap process completed")
 end
+
+-- Start the bootstrap process
+bootstrap()
 
 -- Return the API for manual usage
 return API
