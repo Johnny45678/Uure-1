@@ -10,7 +10,7 @@ import { ReportsTable } from "@/components/reports-table";
 import { Charts } from "@/components/charts";
 import { EnhancedAnalytics } from "@/components/enhanced-analytics";
 import { SettingsPage } from "@/components/settings-page";
-import { ClickerGame } from "@/components/clicker-game";
+import { EnhancedClickerGame } from "@/components/enhanced-clicker-game";
 import { ToastNotification } from "@/components/toast-notification";
 
 export default function Dashboard() {
@@ -169,7 +169,7 @@ export default function Dashboard() {
             )}
             
             {activeSection === "games" && (
-              <ClickerGame />
+              <EnhancedClickerGame />
             )}
           </main>
         </div>

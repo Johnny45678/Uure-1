@@ -1,14 +1,25 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   MousePointer, 
   RotateCcw, 
   Trophy, 
   Zap,
-  Star
+  Star,
+  ShoppingBag,
+  Gift,
+  Target,
+  Crown,
+  Sparkles,
+  Timer,
+  Flame,
+  Rocket,
+  Coins
 } from "lucide-react";
 
 interface GameStats {
@@ -16,9 +27,100 @@ interface GameStats {
   totalClicks: number;
   startTime: number;
   bestScore: number;
+  multiplier: number;
+  currency: number; // In-game currency for upgrades
+  prestigeLevel: number;
+  achievements: string[];
+  upgrades: {
+    clickPower: number;
+    autoCursor: number;
+    criticalChance: number;
+    clickMagnet: number;
+  };
+}
+
+interface PowerUp {
+  id: string;
+  name: string;
+  description: string;
+  icon: any;
+  duration: number;
+  cost: number;
+  effect: () => void;
+  cleanup?: () => void;
+}
+
+interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  icon: any;
+  requirement: (stats: GameStats) => boolean;
+  reward: number;
+  unlocked?: boolean;
+}
+
+interface ActivePowerUp {
+  id: string;
+  name: string;
+  endTime: number;
+  icon: any;
 }
 
 const STORAGE_KEY = "clicker-game-stats";
+const LEADERBOARD_KEY = "clicker-game-leaderboard";
+
+// Define achievements
+const ACHIEVEMENTS: Achievement[] = [
+  {
+    id: 'first-click',
+    name: 'First Steps',
+    description: 'Make your first click',
+    icon: MousePointer,
+    requirement: (stats) => stats.totalClicks >= 1,
+    reward: 10
+  },
+  {
+    id: 'century',
+    name: 'Century Club',
+    description: 'Reach 100 clicks',
+    icon: Target,
+    requirement: (stats) => stats.totalClicks >= 100,
+    reward: 50
+  },
+  {
+    id: 'speed-demon',
+    name: 'Speed Demon',
+    description: 'Achieve 10 clicks per second',
+    icon: Zap,
+    requirement: (stats) => stats.totalClicks >= 10, // Will be checked with CPS later
+    reward: 100
+  },
+  {
+    id: 'thousandaire',
+    name: 'Thousandaire',
+    description: 'Reach 1,000 points',
+    icon: Coins,
+    requirement: (stats) => stats.score >= 1000,
+    reward: 200
+  },
+  {
+    id: 'marathon',
+    name: 'Marathon Clicker',
+    description: 'Play for 10 minutes straight',
+    icon: Timer,
+    requirement: (stats) => (Date.now() - stats.startTime) >= 600000,
+    reward: 150
+  },
+  {
+    id: 'millionaire',
+    name: 'Millionaire',
+    description: 'Reach 1,000,000 points',
+    icon: Crown,
+    requirement: (stats) => stats.score >= 1000000,
+    reward: 1000
+  }
+];
 
 export function ClickerGame() {
   const [gameStats, setGameStats] = useState<GameStats>(() => {
@@ -27,8 +129,21 @@ export function ClickerGame() {
       try {
         const parsed = JSON.parse(saved);
         return {
-          ...parsed,
-          startTime: parsed.startTime || Date.now()
+          score: parsed.score || 0,
+          totalClicks: parsed.totalClicks || 0,
+          startTime: parsed.startTime || Date.now(),
+          bestScore: parsed.bestScore || 0,
+          multiplier: parsed.multiplier || 1,
+          currency: parsed.currency || 0,
+          prestigeLevel: parsed.prestigeLevel || 0,
+          achievements: parsed.achievements || [],
+          upgrades: {
+            clickPower: parsed.upgrades?.clickPower || 1,
+            autoCursor: parsed.upgrades?.autoCursor || 0,
+            criticalChance: parsed.upgrades?.criticalChance || 0,
+            clickMagnet: parsed.upgrades?.clickMagnet || 0,
+            ...parsed.upgrades
+          }
         };
       } catch {
         // Fall through to default
@@ -38,7 +153,17 @@ export function ClickerGame() {
       score: 0,
       totalClicks: 0,
       startTime: Date.now(),
-      bestScore: 0
+      bestScore: 0,
+      multiplier: 1,
+      currency: 0,
+      prestigeLevel: 0,
+      achievements: [],
+      upgrades: {
+        clickPower: 1,
+        autoCursor: 0,
+        criticalChance: 0,
+        clickMagnet: 0
+      }
     };
   });
 
@@ -109,7 +234,12 @@ export function ClickerGame() {
       score: 0,
       totalClicks: 0,
       startTime: Date.now(),
-      bestScore: gameStats.bestScore // Keep best score
+      bestScore: gameStats.bestScore, // Keep best score
+      multiplier: 1,
+      currency: gameStats.currency, // Keep currency
+      prestigeLevel: gameStats.prestigeLevel, // Keep prestige
+      achievements: gameStats.achievements, // Keep achievements
+      upgrades: gameStats.upgrades // Keep upgrades
     };
     setGameStats(newStats);
     clickTimestamps.current = [];
