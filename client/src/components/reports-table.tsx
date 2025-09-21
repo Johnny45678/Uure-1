@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin, Download, Save, Bookmark, Trash2, Edit } from "lucide-react";
+import { Search, ArrowUpDown, ChevronLeft, ChevronRight, User, ExternalLink, MapPin, Download, Save, Bookmark, Trash2, Edit, Mic } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ import { exportToCSV } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
-type SortField = keyof Report;
+type SortField = 'time' | 'executionCount' | 'playerName' | 'executor' | 'riskScore';
 type SortDirection = "asc" | "desc";
 
 export function ReportsTable() {
@@ -38,6 +38,12 @@ export function ReportsTable() {
   const [saveFilterName, setSaveFilterName] = useState("");
   const [saveFilterDescription, setSaveFilterDescription] = useState("");
 
+  // Send Announcement dialog state
+  const [announcementDialog, setAnnouncementDialog] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<{userId: string; playerName: string} | null>(null);
+  const [announcementTitle, setAnnouncementTitle] = useState("");
+  const [announcementMessage, setAnnouncementMessage] = useState("");
+
   const { data: reports, isLoading } = useQuery<Report[]>({
     queryKey: ["/api/reports"],
     refetchInterval: 5000, // Refresh every 5 seconds
@@ -51,10 +57,7 @@ export function ReportsTable() {
   // Create saved filter mutation
   const createSavedFilterMutation = useMutation({
     mutationFn: async (data: { name: string; description?: string; filters: FilterCriteria }) => {
-      return apiRequest("/api/saved-filters", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("POST", "/api/saved-filters", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/saved-filters"] });
@@ -78,9 +81,7 @@ export function ReportsTable() {
   // Delete saved filter mutation  
   const deleteSavedFilterMutation = useMutation({
     mutationFn: async (id: string) => {
-      return apiRequest(`/api/saved-filters/${id}`, {
-        method: "DELETE",
-      });
+      return apiRequest("DELETE", `/api/saved-filters/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/saved-filters"] });
@@ -137,7 +138,7 @@ export function ReportsTable() {
       let bVal: any = b[sortField];
 
       // Handle date fields properly (they might be strings after fetch)
-      if (sortField === "time" || sortField === "createdAt") {
+      if (sortField === "time") {
         aVal = new Date(aVal).getTime();
         bVal = new Date(bVal).getTime();
       } else if (aVal instanceof Date) {
@@ -206,8 +207,18 @@ export function ReportsTable() {
     setExecutorFilter(criteria.executor || "__all__");
     setPlaceFilter(criteria.placeName || "__all__");
     setDateFilter(criteria.dateFrom || "");
-    setSortField(criteria.sortBy || "time");
-    setSortDirection(criteria.sortOrder || "desc");
+    
+    // Add fallback handling for unsupported sortBy values
+    const validSortFields: SortField[] = ['time', 'executionCount', 'playerName', 'executor', 'riskScore'];
+    const sortBy = criteria.sortBy && validSortFields.includes(criteria.sortBy as SortField) 
+      ? (criteria.sortBy as SortField) 
+      : 'time';
+    const sortOrder = (criteria.sortOrder === 'asc' || criteria.sortOrder === 'desc') 
+      ? criteria.sortOrder 
+      : 'desc';
+    
+    setSortField(sortBy);
+    setSortDirection(sortOrder);
     setCurrentPage(1); // Reset to first page
     setSelectedSavedFilter(filter.id);
   };
@@ -272,6 +283,79 @@ export function ReportsTable() {
   // Handle deleting saved filter
   const handleDeleteSavedFilter = (filterId: string) => {
     deleteSavedFilterMutation.mutate(filterId);
+  };
+
+  // Send targeted announcement mutation
+  const sendAnnouncementMutation = useMutation({
+    mutationFn: async (data: { userId: string; playerName: string; title: string; message: string }) => {
+      return apiRequest("POST", "/api/announcements/targeted", data);
+    },
+    onSuccess: (data, variables) => {
+      toast({
+        title: "Announcement Sent",
+        description: `Announcement "${variables.title}" sent to ${variables.playerName}`,
+      });
+      setAnnouncementDialog(false);
+      setAnnouncementTitle("");
+      setAnnouncementMessage("");
+      setSelectedUser(null);
+      // Optionally invalidate any relevant queries if needed
+      // queryClient.invalidateQueries({ queryKey: ["/api/announcements"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to Send Announcement",
+        description: error.message || "An error occurred while sending the announcement. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handle opening send announcement dialog
+  const handleSendAnnouncement = (userId: string, playerName: string) => {
+    setSelectedUser({ userId, playerName });
+    setAnnouncementDialog(true);
+  };
+
+  // Handle sending the announcement
+  const handleSubmitAnnouncement = () => {
+    if (!selectedUser) return;
+    
+    const title = announcementTitle.trim();
+    const message = announcementMessage.trim();
+    
+    if (!title) {
+      toast({
+        title: "Title Required",
+        description: "Please enter an announcement title.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (!message) {
+      toast({
+        title: "Message Required",
+        description: "Please enter an announcement message.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    sendAnnouncementMutation.mutate({
+      userId: selectedUser.userId,
+      playerName: selectedUser.playerName,
+      title,
+      message,
+    });
+  };
+
+  // Handle dialog close with cleanup
+  const handleCloseAnnouncementDialog = () => {
+    setAnnouncementDialog(false);
+    setAnnouncementTitle("");
+    setAnnouncementMessage("");
+    setSelectedUser(null);
   };
 
   const getExecutorColor = (executor: string) => {
@@ -586,19 +670,11 @@ export function ReportsTable() {
                   >
                     Player Name <ArrowUpDown className="ml-1 h-4 w-4 inline" />
                   </TableHead>
-                  <TableHead 
-                    className="cursor-pointer hover:text-foreground transition-colors"
-                    onClick={() => handleSort("userId")}
-                    data-testid="header-user-id"
-                  >
-                    User ID <ArrowUpDown className="ml-1 h-4 w-4 inline" />
+                  <TableHead data-testid="header-user-id">
+                    User ID
                   </TableHead>
-                  <TableHead 
-                    className="cursor-pointer hover:text-foreground transition-colors"
-                    onClick={() => handleSort("placeName")}
-                    data-testid="header-place"
-                  >
-                    Place <ArrowUpDown className="ml-1 h-4 w-4 inline" />
+                  <TableHead data-testid="header-place">
+                    Place
                   </TableHead>
                   <TableHead>Place ID</TableHead>
                   <TableHead>Job ID</TableHead>
@@ -618,6 +694,7 @@ export function ReportsTable() {
                   >
                     Time <ArrowUpDown className="ml-1 h-4 w-4 inline" />
                   </TableHead>
+                  <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -707,6 +784,18 @@ export function ReportsTable() {
                     <TableCell className="text-muted-foreground text-sm" data-testid="time">
                       {formatDateTimeTZ(report.time)}
                     </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleSendAnnouncement(report.userId, report.playerName)}
+                        className="inline-flex items-center space-x-1"
+                        data-testid={`button-send-announcement-${report.userId}`}
+                      >
+                        <Mic className="h-4 w-4" />
+                        <span className="hidden sm:inline">Send Announcement</span>
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -760,6 +849,71 @@ export function ReportsTable() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Send Announcement Dialog */}
+      <Dialog open={announcementDialog} onOpenChange={handleCloseAnnouncementDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send Announcement</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {selectedUser && (
+              <div className="bg-accent/20 p-4 rounded-lg">
+                <h4 className="font-medium text-foreground mb-2">Target User</h4>
+                <div className="space-y-1">
+                  <p className="text-sm">
+                    <span className="font-medium">Player Name:</span> {selectedUser.playerName}
+                  </p>
+                  <p className="text-sm">
+                    <span className="font-medium">User ID:</span> {selectedUser.userId}
+                  </p>
+                </div>
+              </div>
+            )}
+            <div>
+              <Label htmlFor="announcement-title">Announcement Title *</Label>
+              <Input
+                id="announcement-title"
+                value={announcementTitle}
+                onChange={(e) => setAnnouncementTitle(e.target.value)}
+                placeholder="Enter announcement title..."
+                data-testid="input-announcement-title"
+                disabled={sendAnnouncementMutation.isPending}
+              />
+            </div>
+            <div>
+              <Label htmlFor="announcement-message">Message *</Label>
+              <Textarea
+                id="announcement-message"
+                value={announcementMessage}
+                onChange={(e) => setAnnouncementMessage(e.target.value)}
+                placeholder="Enter your announcement message..."
+                rows={4}
+                data-testid="input-announcement-message"
+                disabled={sendAnnouncementMutation.isPending}
+              />
+            </div>
+            <div className="flex justify-end space-x-2">
+              <Button
+                variant="outline"
+                onClick={handleCloseAnnouncementDialog}
+                disabled={sendAnnouncementMutation.isPending}
+                data-testid="button-cancel-announcement"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSubmitAnnouncement}
+                disabled={sendAnnouncementMutation.isPending || !announcementTitle.trim() || !announcementMessage.trim()}
+                data-testid="button-send-announcement"
+              >
+                <Mic className="h-4 w-4 mr-2" />
+                {sendAnnouncementMutation.isPending ? "Sending..." : "Send Announcement"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
