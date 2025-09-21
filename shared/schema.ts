@@ -68,6 +68,20 @@ export const savedFilters = pgTable("saved_filters", {
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
 });
 
+export const announcements = pgTable("announcements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  priority: text("priority").notNull(), // 'low', 'normal', 'high', 'critical'
+  isActive: boolean("is_active").notNull().default(true),
+  targetAudience: text("target_audience").notNull().default("all"), // 'all', 'new_users', 'returning_users', 'specific_executors'
+  targetCriteria: jsonb("target_criteria"), // Additional targeting criteria
+  expiresAt: timestamp("expires_at"), // Optional expiration date
+  createdBy: varchar("created_by").notNull(), // User ID who created the announcement
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -110,8 +124,18 @@ export const insertSavedFilterSchema = createInsertSchema(savedFilters).omit({
   updatedAt: true,
 });
 
+export const insertAnnouncementSchema = createInsertSchema(announcements).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  expiresAt: z.string().optional().transform(val => val ? new Date(val) : undefined),
+});
+
 export type InsertSavedFilter = z.infer<typeof insertSavedFilterSchema>;
 export type SavedFilter = typeof savedFilters.$inferSelect;
+export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
+export type Announcement = typeof announcements.$inferSelect;
 
 export interface ReportStats {
   totalReports: number;

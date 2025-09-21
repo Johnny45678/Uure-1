@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import { alertService } from "./alert-service";
 import { vpnDetectionService } from "./services/vpn-detection";
 import { setupAuth } from "./auth";
-import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema } from "@shared/schema";
+import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema, insertAnnouncementSchema } from "@shared/schema";
 import { z } from "zod";
 import { randomBytes, timingSafeEqual } from "crypto";
 import { parse as parseUrl } from "url";
@@ -863,6 +863,146 @@ export function registerRoutes(app: Express): Server {
     } catch (error) {
       console.error('[SAVED_FILTERS] Error deleting saved filter:', error);
       res.status(500).json({ message: 'Failed to delete saved filter' });
+    }
+  });
+
+  // ==================== ANNOUNCEMENTS API ====================
+  
+  // GET /api/announcements - Get all announcements (admin) or active announcements for Lua clients
+  app.get("/api/announcements", async (req, res) => {
+    try {
+      const isAdmin = req.isAuthenticated && req.isAuthenticated();
+      const activeOnly = req.query.active === 'true' || !isAdmin;
+      const userId = req.query.userId as string;
+      const executor = req.query.executor as string;
+      
+      let announcements;
+      
+      if (isAdmin && !activeOnly) {
+        // Admin view - get all announcements
+        announcements = await storage.getAnnouncements(false);
+      } else if (userId || executor) {
+        // Lua client - get targeted active announcements
+        announcements = await storage.getActiveAnnouncementsForUser(userId, executor);
+      } else {
+        // Public view - get all active announcements
+        announcements = await storage.getAnnouncements(true);
+      }
+      
+      res.json(announcements);
+    } catch (error) {
+      console.error('[ANNOUNCEMENTS] Error fetching announcements:', error);
+      res.status(500).json({ message: 'Failed to fetch announcements' });
+    }
+  });
+  
+  // POST /api/announcements - Create announcement (admin only)
+  app.post("/api/announcements", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id || "system-admin";
+      const announcementData = {
+        ...req.body,
+        createdBy: userId
+      };
+      
+      // Validate with Zod schema
+      const validatedData = insertAnnouncementSchema.parse(announcementData);
+      
+      const announcement = await storage.createAnnouncement(validatedData);
+      
+      // Broadcast new announcement to all connected WebSocket clients
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[ANNOUNCEMENTS] Broadcasting new announcement to', connectedClients.length, 'clients');
+      
+      connectedClients.forEach(client => {
+        client.send(JSON.stringify({
+          type: 'NEW_ANNOUNCEMENT',
+          data: announcement
+        }));
+      });
+      
+      res.status(201).json(announcement);
+    } catch (error) {
+      console.error('[ANNOUNCEMENTS] Error creating announcement:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create announcement' });
+    }
+  });
+  
+  // PUT /api/announcements/:id - Update announcement (admin only)
+  app.put("/api/announcements/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const announcementId = req.params.id;
+      
+      // Validate partial updates with Zod schema
+      const updates = insertAnnouncementSchema.partial().parse(req.body);
+      
+      const announcement = await storage.updateAnnouncement(announcementId, updates);
+      
+      // Broadcast announcement update to all connected WebSocket clients
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[ANNOUNCEMENTS] Broadcasting announcement update to', connectedClients.length, 'clients');
+      
+      connectedClients.forEach(client => {
+        client.send(JSON.stringify({
+          type: 'ANNOUNCEMENT_UPDATED',
+          data: announcement
+        }));
+      });
+      
+      res.json(announcement);
+    } catch (error) {
+      console.error('[ANNOUNCEMENTS] Error updating announcement:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Announcement not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to update announcement' });
+      }
+    }
+  });
+  
+  // DELETE /api/announcements/:id - Delete announcement (admin only)
+  app.delete("/api/announcements/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const announcementId = req.params.id;
+      await storage.deleteAnnouncement(announcementId);
+      
+      // Broadcast announcement deletion to all connected WebSocket clients
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      console.log('[ANNOUNCEMENTS] Broadcasting announcement deletion to', connectedClients.length, 'clients');
+      
+      connectedClients.forEach(client => {
+        client.send(JSON.stringify({
+          type: 'ANNOUNCEMENT_DELETED',
+          data: { id: announcementId }
+        }));
+      });
+      
+      res.json({ message: 'Announcement deleted successfully' });
+    } catch (error) {
+      console.error('[ANNOUNCEMENTS] Error deleting announcement:', error);
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Announcement not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to delete announcement' });
+      }
     }
   });
 

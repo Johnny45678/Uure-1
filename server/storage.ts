@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig, type SavedFilter, type InsertSavedFilter } from "@shared/schema";
+import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig, type SavedFilter, type InsertSavedFilter, type Announcement, type InsertAnnouncement } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { writeFileSync, readFileSync, existsSync } from "fs";
 import session from "express-session";
@@ -33,6 +33,13 @@ export interface IStorage {
   updateSavedFilter(id: string, filter: Partial<InsertSavedFilter>): Promise<SavedFilter>;
   deleteSavedFilter(id: string): Promise<void>;
   
+  // Announcement methods
+  getAnnouncements(activeOnly?: boolean): Promise<Announcement[]>;
+  createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+  updateAnnouncement(id: string, announcement: Partial<InsertAnnouncement>): Promise<Announcement>;
+  deleteAnnouncement(id: string): Promise<void>;
+  getActiveAnnouncementsForUser(userId?: string, executor?: string): Promise<Announcement[]>;
+  
   clearAllData(): Promise<void>;
   clearReports(): Promise<void>;
   clearUsers(): Promise<void>;
@@ -47,6 +54,7 @@ export class MemStorage implements IStorage {
   private alertConfigs: AlertConfig[] = [];
   private alerts: Alert[] = [];
   private savedFilters: SavedFilter[] = [];
+  private announcements: Announcement[] = [];
   private readonly REPORTS_FILE = 'reports.json';
   private readonly MAX_REPORTS = 500;
   
@@ -406,6 +414,103 @@ export class MemStorage implements IStorage {
     }
     
     this.savedFilters.splice(filterIndex, 1);
+  }
+
+  // Announcement methods
+  async getAnnouncements(activeOnly = false): Promise<Announcement[]> {
+    let filteredAnnouncements = this.announcements;
+    
+    if (activeOnly) {
+      const now = new Date();
+      filteredAnnouncements = this.announcements.filter(announcement => 
+        announcement.isActive && 
+        (!announcement.expiresAt || announcement.expiresAt > now)
+      );
+    }
+    
+    return filteredAnnouncements
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async createAnnouncement(insertAnnouncement: InsertAnnouncement): Promise<Announcement> {
+    const id = randomUUID();
+    const announcement: Announcement = {
+      ...insertAnnouncement,
+      id,
+      isActive: insertAnnouncement.isActive ?? true,
+      targetAudience: insertAnnouncement.targetAudience ?? 'all',
+      targetCriteria: insertAnnouncement.targetCriteria ?? null,
+      expiresAt: insertAnnouncement.expiresAt ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.announcements.push(announcement);
+    return announcement;
+  }
+
+  async updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement> {
+    const announcementIndex = this.announcements.findIndex(announcement => announcement.id === id);
+    if (announcementIndex === -1) {
+      throw new Error(`Announcement with id ${id} not found`);
+    }
+    
+    this.announcements[announcementIndex] = {
+      ...this.announcements[announcementIndex],
+      ...updates,
+      updatedAt: new Date(),
+    };
+    
+    return this.announcements[announcementIndex];
+  }
+
+  async deleteAnnouncement(id: string): Promise<void> {
+    const announcementIndex = this.announcements.findIndex(announcement => announcement.id === id);
+    if (announcementIndex === -1) {
+      throw new Error(`Announcement with id ${id} not found`);
+    }
+    
+    this.announcements.splice(announcementIndex, 1);
+  }
+
+  async getActiveAnnouncementsForUser(userId?: string, executor?: string): Promise<Announcement[]> {
+    const now = new Date();
+    
+    return this.announcements
+      .filter(announcement => {
+        // Must be active and not expired
+        if (!announcement.isActive || (announcement.expiresAt && announcement.expiresAt <= now)) {
+          return false;
+        }
+        
+        // Check targeting criteria
+        switch (announcement.targetAudience) {
+          case 'all':
+            return true;
+          case 'specific_executors':
+            if (!executor || !announcement.targetCriteria) return false;
+            const targetExecutors = announcement.targetCriteria.executors as string[] || [];
+            return targetExecutors.includes(executor);
+          case 'new_users':
+          case 'returning_users':
+            // These would require more complex logic based on user history
+            // For now, treat as 'all'
+            return true;
+          default:
+            return true;
+        }
+      })
+      .sort((a, b) => {
+        // Sort by priority first, then by creation date
+        const priorityOrder = { critical: 4, high: 3, normal: 2, low: 1 };
+        const aPriority = priorityOrder[a.priority as keyof typeof priorityOrder] || 1;
+        const bPriority = priorityOrder[b.priority as keyof typeof priorityOrder] || 1;
+        
+        if (aPriority !== bPriority) {
+          return bPriority - aPriority; // Higher priority first
+        }
+        
+        return b.createdAt.getTime() - a.createdAt.getTime(); // Newer first
+      });
   }
 }
 
