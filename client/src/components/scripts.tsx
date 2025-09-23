@@ -950,13 +950,14 @@ export function Scripts({
           </DialogHeader>
           <div className="flex-1 overflow-y-auto">
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(handleUpdateScript)} className="space-y-4">
-                <Tabs defaultValue="basic" className="w-full">
-                  <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="basic">Basic Info</TabsTrigger>
-                    <TabsTrigger value="content">Content</TabsTrigger>
-                    <TabsTrigger value="settings">Settings</TabsTrigger>
-                  </TabsList>
+              <form onSubmit={form.handleSubmit(handleUpdateScript)} className="space-y-4 h-full flex flex-col">
+                <div className="flex-1 overflow-y-auto">
+                  <Tabs defaultValue="basic" className="w-full">
+                    <TabsList className="grid w-full grid-cols-3">
+                      <TabsTrigger value="basic">Basic Info</TabsTrigger>
+                      <TabsTrigger value="content">Content</TabsTrigger>
+                      <TabsTrigger value="settings">Settings</TabsTrigger>
+                    </TabsList>
                   
                   <TabsContent value="basic" className="space-y-4">
                     <FormField
@@ -1154,8 +1155,9 @@ export function Scripts({
                     )}
                   </TabsContent>
                 </Tabs>
+                </div>
                 
-                <DialogFooter>
+                <DialogFooter className="mt-4">
                   <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)}>
                     Cancel
                   </Button>
