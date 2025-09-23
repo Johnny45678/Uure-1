@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig, type SavedFilter, type InsertSavedFilter, type Announcement, type InsertAnnouncement } from "@shared/schema";
+import { type User, type InsertUser, type Report, type InsertReport, type ReportStats, type Alert, type InsertAlert, type AlertConfig, type InsertAlertConfig, type SavedFilter, type InsertSavedFilter, type Announcement, type InsertAnnouncement, type Script, type InsertScript } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { writeFileSync, readFileSync, existsSync } from "fs";
 import session from "express-session";
@@ -40,6 +40,14 @@ export interface IStorage {
   deleteAnnouncement(id: string): Promise<void>;
   getActiveAnnouncementsForUser(userId?: string, executor?: string): Promise<Announcement[]>;
   
+  // Script methods
+  getScripts(userId?: string, category?: string, isPublic?: boolean): Promise<Script[]>;
+  createScript(script: InsertScript): Promise<Script>;
+  getScriptById(id: string): Promise<Script | undefined>;
+  updateScript(id: string, script: Partial<InsertScript>): Promise<Script>;
+  deleteScript(id: string): Promise<void>;
+  getScriptsByCategory(userId?: string): Promise<{ category: string | null; count: number }[]>;
+  
   clearAllData(): Promise<void>;
   clearReports(): Promise<void>;
   clearUsers(): Promise<void>;
@@ -55,6 +63,7 @@ export class MemStorage implements IStorage {
   private alerts: Alert[] = [];
   private savedFilters: SavedFilter[] = [];
   private announcements: Announcement[] = [];
+  private scripts: Script[] = [];
   private readonly REPORTS_FILE = 'reports.json';
   private readonly MAX_REPORTS = 500;
   
@@ -488,7 +497,7 @@ export class MemStorage implements IStorage {
             return true;
           case 'specific_executors':
             if (!executor || !announcement.targetCriteria) return false;
-            const targetExecutors = announcement.targetCriteria.executors as string[] || [];
+            const targetExecutors = (announcement.targetCriteria as any)?.executors as string[] || [];
             return targetExecutors.includes(executor);
           case 'new_users':
           case 'returning_users':
@@ -511,6 +520,98 @@ export class MemStorage implements IStorage {
         
         return b.createdAt.getTime() - a.createdAt.getTime(); // Newer first
       });
+  }
+
+  // Script methods
+  async getScripts(userId?: string, category?: string, isPublic?: boolean): Promise<Script[]> {
+    let filteredScripts = this.scripts;
+    
+    // Filter by userId if provided
+    if (userId !== undefined) {
+      filteredScripts = filteredScripts.filter(script => script.userId === userId);
+    }
+    
+    // Filter by category if provided
+    if (category !== undefined) {
+      filteredScripts = filteredScripts.filter(script => script.category === category);
+    }
+    
+    // Filter by isPublic if provided
+    if (isPublic !== undefined) {
+      filteredScripts = filteredScripts.filter(script => script.isPublic === isPublic);
+    }
+    
+    return filteredScripts.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async createScript(insertScript: InsertScript): Promise<Script> {
+    const id = randomUUID();
+    const script: Script = {
+      ...insertScript,
+      id,
+      description: insertScript.description ?? null,
+      category: insertScript.category ?? null,
+      isPublic: insertScript.isPublic ?? false,
+      isTemplate: insertScript.isTemplate ?? false,
+      templateDescription: insertScript.templateDescription ?? null,
+      tags: insertScript.tags ?? [],
+      executionCount: 0,
+      lastExecuted: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.scripts.push(script);
+    return script;
+  }
+
+  async getScriptById(id: string): Promise<Script | undefined> {
+    return this.scripts.find(script => script.id === id);
+  }
+
+  async updateScript(id: string, updates: Partial<InsertScript>): Promise<Script> {
+    const scriptIndex = this.scripts.findIndex(script => script.id === id);
+    if (scriptIndex === -1) {
+      throw new Error(`Script with id ${id} not found`);
+    }
+    
+    this.scripts[scriptIndex] = {
+      ...this.scripts[scriptIndex],
+      ...updates,
+      updatedAt: new Date(),
+    };
+    
+    return this.scripts[scriptIndex];
+  }
+
+  async deleteScript(id: string): Promise<void> {
+    const scriptIndex = this.scripts.findIndex(script => script.id === id);
+    if (scriptIndex === -1) {
+      throw new Error(`Script with id ${id} not found`);
+    }
+    
+    this.scripts.splice(scriptIndex, 1);
+  }
+
+  async getScriptsByCategory(userId?: string): Promise<{ category: string | null; count: number }[]> {
+    let filteredScripts = this.scripts;
+    
+    // Filter by userId if provided
+    if (userId !== undefined) {
+      filteredScripts = filteredScripts.filter(script => script.userId === userId);
+    }
+    
+    // Group by category and count
+    const categoryCounts = filteredScripts.reduce((acc, script) => {
+      const category = script.category ?? 'uncategorized';
+      acc[category] = (acc[category] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    
+    // Convert to array format
+    return Object.entries(categoryCounts).map(([category, count]) => ({
+      category: category === 'uncategorized' ? null : category,
+      count
+    }));
   }
 }
 

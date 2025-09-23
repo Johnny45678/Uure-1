@@ -82,6 +82,24 @@ export const announcements = pgTable("announcements", {
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
 });
 
+export const scripts = pgTable("scripts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(), // Owner of the script
+  name: text("name").notNull(), // Script name
+  description: text("description"), // Optional description
+  content: text("content").notNull(), // The actual script code
+  language: text("language").notNull(), // 'lua', 'javascript', etc.
+  category: text("category"), // Optional category for organization
+  tags: text("tags").array(), // Array of tags for better organization
+  isPublic: boolean("is_public").notNull().default(false), // Whether script is publicly visible
+  isTemplate: boolean("is_template").notNull().default(false), // Whether script is a template
+  templateDescription: text("template_description"), // Description for template usage
+  executionCount: integer("execution_count").notNull().default(0), // Track how many times it's been run
+  lastExecuted: timestamp("last_executed"), // Last execution timestamp
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -132,10 +150,22 @@ export const insertAnnouncementSchema = createInsertSchema(announcements).omit({
   expiresAt: z.string().optional().transform(val => val ? new Date(val) : undefined),
 });
 
+export const insertScriptSchema = createInsertSchema(scripts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  executionCount: true,
+  lastExecuted: true,
+}).extend({
+  tags: z.array(z.string()).optional(), // Validate tags as array of strings
+});
+
 export type InsertSavedFilter = z.infer<typeof insertSavedFilterSchema>;
 export type SavedFilter = typeof savedFilters.$inferSelect;
 export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
 export type Announcement = typeof announcements.$inferSelect;
+export type InsertScript = z.infer<typeof insertScriptSchema>;
+export type Script = typeof scripts.$inferSelect;
 
 export interface ReportStats {
   totalReports: number;
@@ -239,4 +269,67 @@ export interface EnhancedReportStats {
     topCountries: Array<{ country: string; count: number; percentage: number }>;
     uniqueCountries: number;
   };
+}
+
+// Script-related interfaces
+export interface ScriptStats {
+  totalScripts: number;
+  publicScripts: number;
+  privateScripts: number;
+  templateScripts: number;
+  totalExecutions: number;
+  popularCategories: Array<{ category: string; count: number }>;
+  popularTags: Array<{ tag: string; count: number }>;
+  languageDistribution: Array<{ language: string; count: number; percentage: number }>;
+}
+
+export interface ScriptFilterCriteria {
+  search?: string; // Search in name, description, content
+  userId?: string; // Filter by specific user
+  language?: string; // Filter by programming language
+  category?: string; // Filter by category
+  tags?: string[]; // Filter by tags (AND operation)
+  isPublic?: boolean; // Filter by public/private status
+  isTemplate?: boolean; // Filter by template status
+  dateFrom?: string; // Created after date (ISO string)
+  dateTo?: string; // Created before date (ISO string)
+  sortBy?: 'createdAt' | 'updatedAt' | 'name' | 'executionCount' | 'lastExecuted'; // Sort field
+  sortOrder?: 'asc' | 'desc'; // Sort direction
+}
+
+// Predefined script categories for better organization
+export const SCRIPT_CATEGORIES = [
+  'automation',
+  'utility',
+  'game',
+  'development',
+  'api',
+  'data-processing',
+  'ui-enhancement',
+  'security',
+  'testing',
+  'other'
+] as const;
+
+export type ScriptCategory = typeof SCRIPT_CATEGORIES[number];
+
+// Supported programming languages
+export const SUPPORTED_LANGUAGES = [
+  'lua',
+  'javascript',
+  'typescript'
+] as const;
+
+export type SupportedLanguage = typeof SUPPORTED_LANGUAGES[number];
+
+// Script template interface for predefined script templates
+export interface ScriptTemplate {
+  id: string;
+  name: string;
+  description: string;
+  language: SupportedLanguage;
+  category: ScriptCategory;
+  content: string;
+  tags: string[];
+  isBuiltIn: boolean; // Whether it's a system-provided template
 }

@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import { alertService } from "./alert-service";
 import { vpnDetectionService } from "./services/vpn-detection";
 import { setupAuth } from "./auth";
-import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema, insertAnnouncementSchema } from "@shared/schema";
+import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema, insertAnnouncementSchema, insertScriptSchema } from "@shared/schema";
 import { z } from "zod";
 import { randomBytes, timingSafeEqual } from "crypto";
 import { parse as parseUrl } from "url";
@@ -1109,6 +1109,248 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Script API Routes
+  
+  // GET /api/scripts - Get scripts with optional filtering
+  app.get("/api/scripts", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id;
+      const { category, isPublic } = req.query;
+      
+      // Parse isPublic query parameter
+      let publicFilter: boolean | undefined = undefined;
+      if (isPublic === 'true') publicFilter = true;
+      else if (isPublic === 'false') publicFilter = false;
+      
+      const scripts = await storage.getScripts(userId, category as string, publicFilter);
+      res.json(scripts);
+    } catch (error) {
+      console.error('[SCRIPTS] Error fetching scripts:', error);
+      res.status(500).json({ message: 'Failed to fetch scripts' });
+    }
+  });
+
+  // POST /api/scripts - Create new script
+  app.post("/api/scripts", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id;
+      const scriptData = {
+        ...req.body,
+        userId
+      };
+      
+      // Validate with Zod schema
+      const validatedData = insertScriptSchema.parse(scriptData);
+      
+      const script = await storage.createScript(validatedData);
+      
+      // Broadcast new script only to the owner (and public scripts to all if needed)
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      
+      connectedClients.forEach(client => {
+        // Only send to script owner
+        if ((client as any).userId === script.userId) {
+          client.send(JSON.stringify({
+            type: 'NEW_SCRIPT',
+            data: script
+          }));
+        }
+        // For public scripts, send minimal notification to other users
+        else if (script.isPublic) {
+          client.send(JSON.stringify({
+            type: 'PUBLIC_SCRIPT_CREATED',
+            data: {
+              id: script.id,
+              name: script.name,
+              category: script.category,
+              language: script.language,
+              isTemplate: script.isTemplate,
+              userId: script.userId
+            }
+          }));
+        }
+      });
+      
+      res.status(201).json(script);
+    } catch (error) {
+      console.error('[SCRIPTS] Error creating script:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      res.status(500).json({ message: 'Failed to create script' });
+    }
+  });
+
+  // GET /api/scripts/:id - Get specific script by ID
+  app.get("/api/scripts/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const scriptId = req.params.id;
+      const userId = req.user?.id;
+      
+      const script = await storage.getScriptById(scriptId);
+      
+      if (!script) {
+        return res.status(404).json({ message: 'Script not found' });
+      }
+      
+      // Check if user can access this script (owner or public)
+      if (script.userId !== userId && !script.isPublic) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+      
+      res.json(script);
+    } catch (error) {
+      console.error('[SCRIPTS] Error fetching script:', error);
+      res.status(500).json({ message: 'Failed to fetch script' });
+    }
+  });
+
+  // PUT /api/scripts/:id - Update script
+  app.put("/api/scripts/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const scriptId = req.params.id;
+      const userId = req.user?.id;
+      
+      // First check if script exists and user has access
+      const existingScript = await storage.getScriptById(scriptId);
+      if (!existingScript) {
+        return res.status(404).json({ message: 'Script not found' });
+      }
+      
+      if (existingScript.userId !== userId) {
+        return res.status(403).json({ message: 'Access denied - you can only edit your own scripts' });
+      }
+      
+      // Validate partial updates with Zod schema
+      const updates = insertScriptSchema.partial().parse(req.body);
+      
+      const updatedScript = await storage.updateScript(scriptId, updates);
+      
+      // Broadcast script update only to the owner (and public scripts to others as minimal notification)
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      
+      connectedClients.forEach(client => {
+        // Only send full update to script owner
+        if ((client as any).userId === updatedScript.userId) {
+          client.send(JSON.stringify({
+            type: 'SCRIPT_UPDATED',
+            data: updatedScript
+          }));
+        }
+        // For public scripts, send minimal notification to other users
+        else if (updatedScript.isPublic) {
+          client.send(JSON.stringify({
+            type: 'PUBLIC_SCRIPT_UPDATED',
+            data: {
+              id: updatedScript.id,
+              name: updatedScript.name,
+              category: updatedScript.category,
+              language: updatedScript.language,
+              isTemplate: updatedScript.isTemplate
+            }
+          }));
+        }
+      });
+      
+      res.json(updatedScript);
+    } catch (error) {
+      console.error('[SCRIPTS] Error updating script:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid request data', errors: error.errors });
+      }
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Script not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to update script' });
+      }
+    }
+  });
+
+  // DELETE /api/scripts/:id - Delete script
+  app.delete("/api/scripts/:id", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const scriptId = req.params.id;
+      const userId = req.user?.id;
+      
+      // First check if script exists and user has access
+      const existingScript = await storage.getScriptById(scriptId);
+      if (!existingScript) {
+        return res.status(404).json({ message: 'Script not found' });
+      }
+      
+      if (existingScript.userId !== userId) {
+        return res.status(403).json({ message: 'Access denied - you can only delete your own scripts' });
+      }
+      
+      await storage.deleteScript(scriptId);
+      
+      // Broadcast script deletion only to the owner (and public scripts to others)
+      const connectedClients = Array.from(authenticatedClients).filter(client => client.readyState === WebSocket.OPEN);
+      
+      connectedClients.forEach(client => {
+        // Only send to script owner
+        if ((client as any).userId === existingScript.userId) {
+          client.send(JSON.stringify({
+            type: 'SCRIPT_DELETED',
+            data: { id: scriptId }
+          }));
+        }
+        // For public scripts, send minimal notification to other users
+        else if (existingScript.isPublic) {
+          client.send(JSON.stringify({
+            type: 'PUBLIC_SCRIPT_DELETED',
+            data: { id: scriptId }
+          }));
+        }
+      });
+      
+      res.json({ message: 'Script deleted successfully' });
+    } catch (error) {
+      console.error('[SCRIPTS] Error deleting script:', error);
+      if (error instanceof Error && error.message.includes('not found')) {
+        res.status(404).json({ message: 'Script not found' });
+      } else {
+        res.status(500).json({ message: 'Failed to delete script' });
+      }
+    }
+  });
+
+  // GET /api/scripts/categories - Get available script categories for current user
+  app.get("/api/scripts/categories", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id;
+      const categories = await storage.getScriptsByCategory(userId);
+      res.json(categories);
+    } catch (error) {
+      console.error('[SCRIPTS] Error fetching script categories:', error);
+      res.status(500).json({ message: 'Failed to fetch script categories' });
+    }
+  });
+
   const httpServer = createServer(app);
   
   // Helper function to extract session ID from signed cookie
@@ -1178,32 +1420,34 @@ export function registerRoutes(app: Express): Server {
       
       console.log('[WEBSOCKET] Extracted session ID for verification');
       
-      // Verify session ID against session store
-      const isAuthenticated = await new Promise((resolve) => {
+      // Verify session ID against session store and extract userId
+      const sessionData = await new Promise<{isAuthenticated: boolean, userId?: string}>((resolve) => {
         (storage.sessionStore as any).get(sessionId, (err: any, session: any) => {
           if (err) {
             console.error('[WEBSOCKET] Session store error:', err);
-            resolve(false);
+            resolve({isAuthenticated: false});
           } else if (!session) {
             console.log('[WEBSOCKET] Session not found or expired');
-            resolve(false);
+            resolve({isAuthenticated: false});
           } else if (!session.passport?.user) {
             console.log('[WEBSOCKET] Session found but no authenticated user');
-            resolve(false);
+            resolve({isAuthenticated: false});
           } else {
             console.log('[WEBSOCKET] Valid authenticated session found');
-            resolve(true);
+            resolve({isAuthenticated: true, userId: session.passport.user.id});
           }
         });
       });
       
-      if (!isAuthenticated) {
+      if (!sessionData.isAuthenticated || !sessionData.userId) {
         console.log('[WEBSOCKET] Connection rejected: Invalid or expired session');
         ws.close(1008, 'Authentication required');
         return;
       }
       
-      console.log('[WEBSOCKET] Authenticated client connected');
+      // Attach userId to the WebSocket client for later use
+      (ws as any).userId = sessionData.userId;
+      console.log('[WEBSOCKET] Authenticated client connected with userId:', sessionData.userId);
       authenticatedClients.add(ws);
       
       ws.on('close', () => {

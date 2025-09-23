@@ -58,6 +58,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     ws.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data);
+        
+        // Dispatch custom event for all WebSocket messages so components can subscribe
+        window.dispatchEvent(new CustomEvent('websocket-message', { detail: message }));
+        
+        // Handle specific message types for existing functionality
         if (message.type === 'NEW_REPORT') {
           setLastReport({
             ...message.data,
