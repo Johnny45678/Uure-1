@@ -47,7 +47,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    // Use current page's host and port for WebSocket connection
     const wsUrl = `${protocol}//${window.location.host}/ws?sessionToken=${encodeURIComponent(sessionToken)}`;
+    
+    console.log('Attempting WebSocket connection to:', wsUrl.replace(/sessionToken=[^&]+/, 'sessionToken=***'));
     const ws = new WebSocket(wsUrl);
     
     ws.onopen = () => {

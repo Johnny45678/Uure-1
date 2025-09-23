@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Search, ArrowUpDown, ChevronLeft, ChevronRight, Plus, Edit, Trash2, Eye, Copy, Play, Star, Code, FileText, Calendar, User, Tag, Globe, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -77,7 +77,7 @@ export function Scripts({
       description: "",
       content: "",
       language: "lua",
-      category: "",
+      category: null,
       tags: [],
       isPublic: false,
       isTemplate: false,
@@ -390,6 +390,9 @@ export function Scripts({
             <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col" data-testid="dialog-create-script">
               <DialogHeader>
                 <DialogTitle>Create New Script</DialogTitle>
+                <DialogDescription>
+                  Fill in the details below to create a new script. You can set privacy options and organize your script with categories and tags.
+                </DialogDescription>
               </DialogHeader>
               <div className="flex-1 overflow-y-auto">
                 <Form {...form}>
@@ -461,14 +464,14 @@ export function Scripts({
                               render={({ field }) => (
                                 <FormItem>
                                   <FormLabel>Category</FormLabel>
-                                  <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
+                                  <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value ?? 'none'}>
                                     <FormControl>
                                       <SelectTrigger data-testid="select-script-category">
                                         <SelectValue placeholder="Select category" />
                                       </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
-                                      <SelectItem value="">None</SelectItem>
+                                      <SelectItem value="none">None</SelectItem>
                                       {SCRIPT_CATEGORIES.map((category) => (
                                         <SelectItem key={category} value={category}>{category}</SelectItem>
                                       ))}
@@ -947,6 +950,9 @@ export function Scripts({
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col" data-testid="dialog-edit-script">
           <DialogHeader>
             <DialogTitle>Edit Script: {selectedScript?.name}</DialogTitle>
+            <DialogDescription>
+              Update the script details, code content, and settings. Changes will be saved when you click Update Script.
+            </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto">
             <Form {...form}>
@@ -1018,14 +1024,14 @@ export function Scripts({
                         render={({ field }) => (
                           <FormItem>
                             <FormLabel>Category</FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                            <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
                               <FormControl>
                                 <SelectTrigger data-testid="select-edit-script-category">
                                   <SelectValue placeholder="Select category" />
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                <SelectItem value="">None</SelectItem>
+                                <SelectItem value="none">None</SelectItem>
                                 {SCRIPT_CATEGORIES.map((category) => (
                                   <SelectItem key={category} value={category}>{category}</SelectItem>
                                 ))}
@@ -1190,6 +1196,9 @@ export function Scripts({
                 </Badge>
               )}
             </DialogTitle>
+            <DialogDescription>
+              View the complete script details, including code content, metadata, and settings. This is a read-only view of the script.
+            </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto space-y-4">
             {selectedScript && (
