@@ -62,10 +62,10 @@
 ### 🔐 **Security Improvements**
 - Token format validation
 - Proper User-Agent headers
-- Input sanitization
+- Safe error handling with pcall
 
 ### 🧪 **Testing and Debugging Features**
-- Connectivity testing function
+- Connectivity testing function (tests main endpoint)
 - Detailed logging and status messages
 - Optional test-only mode
 
@@ -83,6 +83,14 @@ The improved script is fully compatible with your backend API:
 ✅ **Handles Rate Limiting**: Respects 429 responses with backoff  
 ✅ **Error Handling**: Processes all backend error responses  
 ✅ **IP Detection**: Includes publicIp field (server will override with real IP)  
+✅ **Fixed HTTP Fallback**: Properly binds HttpService.RequestAsync method  
+
+## Critical Fixes Applied
+
+- **HTTP Request Bug**: Fixed unbound `HttpService.RequestAsync` fallback that would cause errors in some executors
+- **Universe ID**: Corrected to use `game.GameId` instead of incorrect GamePass lookup
+- **Connectivity Test**: Updated to test actual endpoint instead of assuming health endpoint exists
+- **Documentation**: Removed unverified claims about token endpoints and input sanitization  
 
 ## Usage Instructions
 
@@ -96,7 +104,7 @@ The improved script is fully compatible with your backend API:
 Your backend generates secure 64-character hex tokens. To get a valid token:
 
 1. Check your server logs for auto-generated development tokens
-2. Or use the backend's token generation endpoint
+2. Contact your backend administrator for a valid token
 3. Ensure the token is active and not expired (24-hour lifetime by default)
 
 The improved script will validate the token format and provide clear error messages if invalid.

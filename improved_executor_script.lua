@@ -71,7 +71,14 @@ local function getRequestFunction()
         function() return request end,
         function() return http_request end,
         function() return HttpPost end, -- Some executors use this
-        function() return game:GetService("HttpService").RequestAsync end -- Fallback for some contexts
+        function() 
+            -- Properly bind HttpService.RequestAsync
+            local HttpService = game:GetService("HttpService")
+            if HttpService and HttpService.RequestAsync then
+                return function(data) return HttpService:RequestAsync(data) end
+            end
+            return nil
+        end
     }
     
     for _, getFunc in ipairs(requestFunctions) do
@@ -98,10 +105,7 @@ local function getPlaceInfo()
     
     -- Try to get universe ID
     pcall(function()
-        local universeInfo = MarketplaceService:GetProductInfo(game.PlaceId, Enum.InfoType.GamePass)
-        if universeInfo then
-            universeId = universeInfo.Creator and universeInfo.Creator.Id
-        end
+        universeId = game.GameId -- Correct way to get universe ID
     end)
     
     return placeName, universeId
@@ -113,16 +117,7 @@ local function buildReport()
     local executor = getExecutor()
     
     -- Get client IP (will be overridden by server but required for validation)
-    local clientIp = "127.0.0.1" -- Default fallback
-    pcall(function()
-        -- Some executors might provide this
-        if game:GetService("HttpService"):GetAsync then
-            local response = game:GetService("HttpService"):GetAsync("https://api.ipify.org")
-            if response and #response > 0 then
-                clientIp = response
-            end
-        end
-    end)
+    local clientIp = "127.0.0.1" -- Default fallback, server will override with real IP
     
     return {
         playerName = LocalPlayer and LocalPlayer.Name or "Unknown",
@@ -258,7 +253,7 @@ local function sendReport()
     end)
 end
 
---// Utility function to test connectivity
+--// Utility function to test connectivity (optional)
 local function testConnection()
     local requestFunc = getRequestFunction()
     if not requestFunc then
@@ -267,20 +262,31 @@ local function testConnection()
     end
     
     print("🔍 Testing backend connectivity...")
+    print("⚠️ Note: Testing against main endpoint since health endpoint may not exist")
     
     task.spawn(function()
+        -- Test with a minimal request to the main endpoint
         local success, response = pcall(function()
             return requestFunc({
-                Url = BACKEND_URL:gsub("/api/report", "/health"), -- Assuming health endpoint
-                Method = "GET",
+                Url = BACKEND_URL,
+                Method = "POST",
                 Headers = {
+                    ["Content-Type"] = "application/json",
                     ["User-Agent"] = "RobloxExecutor/ConnectivityTest"
-                }
+                },
+                Body = '{}' -- Empty JSON to trigger validation error but test connectivity
             })
         end)
         
         if success and response then
-            print("✅ Backend is reachable")
+            local statusCode = response.StatusCode or response.status_code or response.status or 0
+            if statusCode == 401 then
+                print("✅ Backend is reachable (authentication required as expected)")
+            elseif statusCode == 400 then
+                print("✅ Backend is reachable (validation error as expected for empty request)")
+            else
+                print("✅ Backend is reachable, status:", statusCode)
+            end
         else
             warn("❌ Backend connectivity test failed:", response or "Unknown error")
         end
