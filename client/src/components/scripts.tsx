@@ -393,62 +393,25 @@ export function Scripts({
               </DialogHeader>
               <div className="flex-1 overflow-y-auto">
                 <Form {...form}>
-                  <form onSubmit={form.handleSubmit(handleCreateScript)} className="space-y-4">
-                    <Tabs defaultValue="basic" className="w-full">
-                      <TabsList className="grid w-full grid-cols-3">
-                        <TabsTrigger value="basic">Basic Info</TabsTrigger>
-                        <TabsTrigger value="content">Content</TabsTrigger>
-                        <TabsTrigger value="settings">Settings</TabsTrigger>
-                      </TabsList>
-                      
-                      <TabsContent value="basic" className="space-y-4">
-                        <FormField
-                          control={form.control}
-                          name="name"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Script Name</FormLabel>
-                              <FormControl>
-                                <Input placeholder="Enter script name" {...field} data-testid="input-script-name" />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
+                  <form onSubmit={form.handleSubmit(handleCreateScript)} className="space-y-4 h-full flex flex-col">
+                    <div className="flex-1 overflow-y-auto">
+                      <Tabs defaultValue="basic" className="w-full">
+                        <TabsList className="grid w-full grid-cols-3">
+                          <TabsTrigger value="basic">Basic Info</TabsTrigger>
+                          <TabsTrigger value="content">Content</TabsTrigger>
+                          <TabsTrigger value="settings">Settings</TabsTrigger>
+                        </TabsList>
                         
-                        <FormField
-                          control={form.control}
-                          name="description"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Description</FormLabel>
-                              <FormControl>
-                                <Textarea placeholder="Describe what this script does..." {...field} value={field.value || ''} data-testid="textarea-script-description" />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        
-                        <div className="grid grid-cols-2 gap-4">
+                        <TabsContent value="basic" className="space-y-4">
                           <FormField
                             control={form.control}
-                            name="language"
+                            name="name"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Language</FormLabel>
-                                <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
-                                  <FormControl>
-                                    <SelectTrigger data-testid="select-script-language">
-                                      <SelectValue placeholder="Select language" />
-                                    </SelectTrigger>
-                                  </FormControl>
-                                  <SelectContent>
-                                    {SUPPORTED_LANGUAGES.map((lang) => (
-                                      <SelectItem key={lang} value={lang}>{lang}</SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <FormLabel>Script Name</FormLabel>
+                                <FormControl>
+                                  <Input placeholder="Enter script name" {...field} data-testid="input-script-name" />
+                                </FormControl>
                                 <FormMessage />
                               </FormItem>
                             )}
@@ -456,149 +419,188 @@ export function Scripts({
                           
                           <FormField
                             control={form.control}
-                            name="category"
+                            name="description"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Category</FormLabel>
-                                <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
-                                  <FormControl>
-                                    <SelectTrigger data-testid="select-script-category">
-                                      <SelectValue placeholder="Select category" />
-                                    </SelectTrigger>
-                                  </FormControl>
-                                  <SelectContent>
-                                    <SelectItem value="">None</SelectItem>
-                                    {SCRIPT_CATEGORIES.map((category) => (
-                                      <SelectItem key={category} value={category}>{category}</SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <FormLabel>Description</FormLabel>
+                                <FormControl>
+                                  <Textarea placeholder="Describe what this script does..." {...field} value={field.value || ''} data-testid="textarea-script-description" />
+                                </FormControl>
                                 <FormMessage />
                               </FormItem>
                             )}
                           />
-                        </div>
-                        
-                        <div>
-                          <Label>Tags</Label>
-                          <div className="flex gap-2 mt-2">
-                            <Input
-                              placeholder="Add a tag..."
-                              value={newTagInput}
-                              onChange={(e) => setNewTagInput(e.target.value)}
-                              onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
-                              data-testid="input-script-tag"
+                          
+                          <div className="grid grid-cols-2 gap-4">
+                            <FormField
+                              control={form.control}
+                              name="language"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Language</FormLabel>
+                                  <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
+                                    <FormControl>
+                                      <SelectTrigger data-testid="select-script-language">
+                                        <SelectValue placeholder="Select language" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {SUPPORTED_LANGUAGES.map((lang) => (
+                                        <SelectItem key={lang} value={lang}>{lang}</SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
                             />
-                            <Button type="button" onClick={addTag} variant="outline" data-testid="button-add-tag">
-                              Add
-                            </Button>
+                            
+                            <FormField
+                              control={form.control}
+                              name="category"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Category</FormLabel>
+                                  <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
+                                    <FormControl>
+                                      <SelectTrigger data-testid="select-script-category">
+                                        <SelectValue placeholder="Select category" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      <SelectItem value="">None</SelectItem>
+                                      {SCRIPT_CATEGORIES.map((category) => (
+                                        <SelectItem key={category} value={category}>{category}</SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
                           </div>
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            {form.watch("tags")?.map((tag, index) => (
-                              <Badge key={index} variant="secondary" className="cursor-pointer" onClick={() => removeTag(tag)} data-testid={`tag-${tag}`}>
-                                {tag} ✕
-                              </Badge>
-                            ))}
+                          
+                          <div>
+                            <Label>Tags</Label>
+                            <div className="flex gap-2 mt-2">
+                              <Input
+                                placeholder="Add a tag..."
+                                value={newTagInput}
+                                onChange={(e) => setNewTagInput(e.target.value)}
+                                onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
+                                data-testid="input-script-tag"
+                              />
+                              <Button type="button" onClick={addTag} variant="outline" data-testid="button-add-tag">
+                                Add
+                              </Button>
+                            </div>
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              {form.watch("tags")?.map((tag, index) => (
+                                <Badge key={index} variant="secondary" className="cursor-pointer" onClick={() => removeTag(tag)} data-testid={`tag-${tag}`}>
+                                  {tag} ✕
+                                </Badge>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      </TabsContent>
-                      
-                      <TabsContent value="content" className="space-y-4">
-                        <FormField
-                          control={form.control}
-                          name="content"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Script Content</FormLabel>
-                              <FormControl>
-                                <Textarea 
-                                  placeholder="Enter your script code here..." 
-                                  className="min-h-[400px] font-mono text-sm"
-                                  {...field} 
-                                  data-testid="textarea-script-content"
-                                />
-                              </FormControl>
-                              <FormDescription>
-                                Write your {form.watch("language")} code here. The editor supports basic text editing.
-                              </FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </TabsContent>
-                      
-                      <TabsContent value="settings" className="space-y-4">
-                        <FormField
-                          control={form.control}
-                          name="isPublic"
-                          render={({ field }) => (
-                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                              <div className="space-y-0.5">
-                                <FormLabel className="text-base">Public Script</FormLabel>
-                                <FormDescription>
-                                  Make this script visible to other users
-                                </FormDescription>
-                              </div>
-                              <FormControl>
-                                <Switch
-                                  checked={field.value}
-                                  onCheckedChange={field.onChange}
-                                  data-testid="switch-script-public"
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
+                        </TabsContent>
                         
-                        <FormField
-                          control={form.control}
-                          name="isTemplate"
-                          render={({ field }) => (
-                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                              <div className="space-y-0.5">
-                                <FormLabel className="text-base">Template Script</FormLabel>
-                                <FormDescription>
-                                  Mark this script as a reusable template
-                                </FormDescription>
-                              </div>
-                              <FormControl>
-                                <Switch
-                                  checked={field.value}
-                                  onCheckedChange={field.onChange}
-                                  data-testid="switch-script-template"
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
-                        
-                        {form.watch("isTemplate") && (
+                        <TabsContent value="content" className="space-y-4">
                           <FormField
                             control={form.control}
-                            name="templateDescription"
+                            name="content"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Template Description</FormLabel>
+                                <FormLabel>Script Content</FormLabel>
                                 <FormControl>
                                   <Textarea 
-                                    placeholder="Describe how to use this template..." 
-                                    {...field}
-                                    value={field.value || ''}
-                                    data-testid="textarea-template-description"
+                                    placeholder="Enter your script code here..." 
+                                    className="min-h-[400px] font-mono text-sm"
+                                    {...field} 
+                                    data-testid="textarea-script-content"
                                   />
                                 </FormControl>
                                 <FormDescription>
-                                  Provide instructions on how others can use this template
+                                  Write your {form.watch("language")} code here. The editor supports basic text editing.
                                 </FormDescription>
                                 <FormMessage />
                               </FormItem>
                             )}
                           />
-                        )}
-                      </TabsContent>
-                    </Tabs>
+                        </TabsContent>
+                        
+                        <TabsContent value="settings" className="space-y-4">
+                          <FormField
+                            control={form.control}
+                            name="isPublic"
+                            render={({ field }) => (
+                              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                                <div className="space-y-0.5">
+                                  <FormLabel className="text-base">Public Script</FormLabel>
+                                  <FormDescription>
+                                    Make this script visible to other users
+                                  </FormDescription>
+                                </div>
+                                <FormControl>
+                                  <Switch
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                    data-testid="switch-script-public"
+                                  />
+                                </FormControl>
+                              </FormItem>
+                            )}
+                          />
+                          
+                          <FormField
+                            control={form.control}
+                            name="isTemplate"
+                            render={({ field }) => (
+                              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                                <div className="space-y-0.5">
+                                  <FormLabel className="text-base">Template Script</FormLabel>
+                                  <FormDescription>
+                                    Mark this script as a reusable template
+                                  </FormDescription>
+                                </div>
+                                <FormControl>
+                                  <Switch
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                    data-testid="switch-script-template"
+                                  />
+                                </FormControl>
+                              </FormItem>
+                            )}
+                          />
+                          
+                          {form.watch("isTemplate") && (
+                            <FormField
+                              control={form.control}
+                              name="templateDescription"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Template Description</FormLabel>
+                                  <FormControl>
+                                    <Textarea 
+                                      placeholder="Describe how to use this template..." 
+                                      {...field}
+                                      value={field.value || ''}
+                                      data-testid="textarea-template-description"
+                                    />
+                                  </FormControl>
+                                  <FormDescription>
+                                    Provide instructions on how others can use this template
+                                  </FormDescription>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                          )}
+                        </TabsContent>
+                      </Tabs>
+                    </div>
                     
-                    <DialogFooter>
+                    <DialogFooter className="mt-4">
                       <Button type="button" variant="outline" onClick={() => setCreateDialogOpen(false)}>
                         Cancel
                       </Button>
