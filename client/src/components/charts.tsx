@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Report } from "@shared/schema";
 import { useMemo, useRef, useEffect } from "react";
 import { dateHourKeyTZ, getLast24HourKeysTZ } from "@/lib/time";
+import { queryClient } from "@/lib/queryClient";
 
 declare global {
   interface Window {
@@ -16,6 +17,27 @@ export function Charts() {
     queryKey: ["/api/reports"],
     refetchInterval: 30000,
   });
+
+  // Listen for WebSocket events to trigger real-time updates
+  useEffect(() => {
+    const handleWebSocketMessage = (event: CustomEvent) => {
+      const message = event.detail;
+      
+      // Invalidate reports cache when new reports come in
+      if (message.type === 'NEW_REPORT' || message.type === 'DATA_CLEARED') {
+        console.log('WebSocket update received, refreshing charts...');
+        queryClient.invalidateQueries({ queryKey: ["/api/reports"] });
+      }
+    };
+
+    // Add event listener for WebSocket messages
+    window.addEventListener('websocket-message', handleWebSocketMessage as EventListener);
+
+    // Cleanup on unmount
+    return () => {
+      window.removeEventListener('websocket-message', handleWebSocketMessage as EventListener);
+    };
+  }, []);
 
   const executorChartRef = useRef<HTMLCanvasElement>(null);
   const hourlyChartRef = useRef<HTMLCanvasElement>(null);

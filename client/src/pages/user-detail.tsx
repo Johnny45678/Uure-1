@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,6 +29,27 @@ export default function UserDetailPage() {
     queryKey: ["/api/reports"],
     refetchInterval: 5000,
   });
+
+  // Listen for WebSocket events to trigger real-time updates
+  useEffect(() => {
+    const handleWebSocketMessage = (event: CustomEvent) => {
+      const message = event.detail;
+      
+      // Invalidate reports cache when new reports come in
+      if (message.type === 'NEW_REPORT' || message.type === 'DATA_CLEARED') {
+        console.log('WebSocket update received, refreshing user detail...');
+        queryClient.invalidateQueries({ queryKey: ["/api/reports"] });
+      }
+    };
+
+    // Add event listener for WebSocket messages
+    window.addEventListener('websocket-message', handleWebSocketMessage as EventListener);
+
+    // Cleanup on unmount
+    return () => {
+      window.removeEventListener('websocket-message', handleWebSocketMessage as EventListener);
+    };
+  }, []);
 
   const userReports = useMemo(() => {
     if (!allReports || !userId) {

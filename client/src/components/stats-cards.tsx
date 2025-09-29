@@ -1,14 +1,37 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { FileText, Users, Code, Gamepad2, TrendingUp } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReportStats } from "@shared/schema";
+import { queryClient } from "@/lib/queryClient";
 
 export function StatsCards() {
   const { data: stats, isLoading } = useQuery<ReportStats>({
     queryKey: ["/api/stats"],
     refetchInterval: 30000, // Refresh every 30 seconds
   });
+
+  // Listen for WebSocket events to trigger real-time updates
+  useEffect(() => {
+    const handleWebSocketMessage = (event: CustomEvent) => {
+      const message = event.detail;
+      
+      // Invalidate stats cache when new reports come in
+      if (message.type === 'NEW_REPORT' || message.type === 'DATA_CLEARED') {
+        console.log('WebSocket update received, refreshing stats...');
+        queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      }
+    };
+
+    // Add event listener for WebSocket messages
+    window.addEventListener('websocket-message', handleWebSocketMessage as EventListener);
+
+    // Cleanup on unmount
+    return () => {
+      window.removeEventListener('websocket-message', handleWebSocketMessage as EventListener);
+    };
+  }, []);
 
   if (isLoading) {
     return (

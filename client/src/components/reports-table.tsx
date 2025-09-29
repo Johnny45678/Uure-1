@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,6 +48,27 @@ export function ReportsTable() {
     queryKey: ["/api/reports"],
     refetchInterval: 5000, // Refresh every 5 seconds
   });
+
+  // Listen for WebSocket events to trigger real-time updates
+  useEffect(() => {
+    const handleWebSocketMessage = (event: CustomEvent) => {
+      const message = event.detail;
+      
+      // Invalidate reports cache when new reports come in
+      if (message.type === 'NEW_REPORT' || message.type === 'DATA_CLEARED') {
+        console.log('WebSocket update received, refreshing reports table...');
+        queryClient.invalidateQueries({ queryKey: ["/api/reports"] });
+      }
+    };
+
+    // Add event listener for WebSocket messages
+    window.addEventListener('websocket-message', handleWebSocketMessage as EventListener);
+
+    // Cleanup on unmount
+    return () => {
+      window.removeEventListener('websocket-message', handleWebSocketMessage as EventListener);
+    };
+  }, []);
 
   // Saved filters query
   const { data: savedFilters, isLoading: savedFiltersLoading } = useQuery<SavedFilter[]>({
