@@ -1447,8 +1447,8 @@ export function registerRoutes(app: Express): Server {
           } else {
             console.log('[WEBSOCKET] Valid authenticated session found');
             console.log('[WEBSOCKET] Session passport user:', JSON.stringify(session.passport.user, null, 2));
-            console.log('[WEBSOCKET] Extracted userId:', session.passport.user.id);
-            resolve({isAuthenticated: true, userId: session.passport.user.id});
+            console.log('[WEBSOCKET] Extracted userId:', session.passport.user);
+            resolve({isAuthenticated: true, userId: session.passport.user});
           }
         });
       });
