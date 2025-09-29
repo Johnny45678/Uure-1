@@ -202,9 +202,9 @@ export function registerRoutes(app: Express): Server {
     const clientIP = getRealClientIP(req);
     const now = Date.now();
     
-    // Use environment variable or fallback to 'admin' for testing
+    // Use environment variable or fallback to 'Test' for testing
     if (!expectedPassword) {
-      expectedPassword = 'admin'; // Fallback for testing
+      expectedPassword = 'Test'; // Fallback for testing
       console.log('[HTTPS_AUTH] Using fallback password for testing');
     }
     
