@@ -28,37 +28,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     
-    // Get session cookie for WebSocket authentication
-    const getSessionToken = () => {
-      console.log('All cookies:', document.cookie);
-      const cookies = document.cookie.split(';');
-      for (let cookie of cookies) {
-        const [name, value] = cookie.trim().split('=');
-        console.log('Cookie:', name, '=', value);
-        if (name === 'connect.sid') {
-          const decodedValue = decodeURIComponent(value);
-          console.log('Found session token:', decodedValue);
-          return decodedValue;
-        }
-      }
-      console.log('No connect.sid cookie found');
-      return null;
-    };
-
-    const sessionToken = getSessionToken();
-    if (!sessionToken) {
-      console.error('No session token found for WebSocket authentication');
-      setConnectionStatus(false);
-      return;
-    }
-
     // Use current page's host and port for WebSocket connection
-    const wsUrl = `${protocol}//${window.location.host}/ws?sessionToken=${encodeURIComponent(sessionToken)}`;
+    // Rely on browser to automatically send cookies (including session) with WebSocket handshake
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
     
-    console.log('Attempting WebSocket connection to:', wsUrl.replace(/sessionToken=[^&]+/, 'sessionToken=***'));
-    console.log('Session token found:', sessionToken ? 'YES' : 'NO');
-    console.log('Current host:', window.location.host);
-    console.log('Full WebSocket URL:', wsUrl.replace(/sessionToken=([^&]+)/, 'sessionToken=***'));
+    console.log('Attempting WebSocket connection to:', wsUrl);
     
     const ws = new WebSocket(wsUrl);
     
@@ -95,7 +69,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setConnectionStatus(false);
       
       if (event.code === 1008) {
-        console.error('WebSocket authentication failed');
+        console.error('WebSocket authentication failed - please ensure you are logged in');
       }
     };
     

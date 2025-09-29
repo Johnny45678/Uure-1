@@ -1382,17 +1382,8 @@ export function registerRoutes(app: Express): Server {
     server: httpServer, 
     path: '/ws',
     verifyClient: (info: { req: any }) => {
-      // Parse the request URL to get query parameters
-      const url = parseUrl(info.req.url || '', true);
-      const sessionToken = url.query.sessionToken as string;
-      
-      if (!sessionToken) {
-        console.log('[WEBSOCKET] Connection rejected: Missing session token');
-        return false;
-      }
-      
-      // Store the session token for later verification
-      (info.req as any).sessionToken = sessionToken;
+      // Allow all connections - authentication will be handled in the connection event
+      // where we can properly parse cookies and verify sessions
       return true;
     }
   });
@@ -1401,7 +1392,27 @@ export function registerRoutes(app: Express): Server {
     console.log('[WEBSOCKET] Client attempting connection');
     
     try {
-      const signedSessionToken = (req as any).sessionToken;
+      // Parse cookies from the WebSocket request headers
+      const cookieHeader = req.headers.cookie;
+      if (!cookieHeader) {
+        console.log('[WEBSOCKET] Connection rejected: No cookies found');
+        ws.close(1008, 'Authentication required');
+        return;
+      }
+      
+      // Parse cookies to find the session cookie
+      const cookies = cookieHeader.split(';').reduce((acc: any, cookie: string) => {
+        const [name, value] = cookie.trim().split('=');
+        acc[name] = decodeURIComponent(value || '');
+        return acc;
+      }, {});
+      
+      const signedSessionCookie = cookies['connect.sid'];
+      if (!signedSessionCookie) {
+        console.log('[WEBSOCKET] Connection rejected: No session cookie found');
+        ws.close(1008, 'Authentication required');
+        return;
+      }
       
       // Extract the raw session ID from the signed cookie
       const sessionSecret = process.env.SESSION_SECRET;
@@ -1411,9 +1422,9 @@ export function registerRoutes(app: Express): Server {
         return;
       }
       
-      const sessionId = extractSessionId(signedSessionToken, sessionSecret);
+      const sessionId = extractSessionId(signedSessionCookie, sessionSecret);
       if (!sessionId) {
-        console.log('[WEBSOCKET] Connection rejected: Invalid session token format');
+        console.log('[WEBSOCKET] Connection rejected: Invalid session cookie format');
         ws.close(1008, 'Invalid session token');
         return;
       }
