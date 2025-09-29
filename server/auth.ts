@@ -39,6 +39,12 @@ export function setupAuth(app: Express) {
     resave: false,
     saveUninitialized: false,
     store: storage.sessionStore,
+    cookie: {
+      secure: false, // Set to false for development to allow HTTP
+      httpOnly: false, // Set to false so JavaScript can access the cookie for WebSocket auth
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      sameSite: 'lax' // Allow same-site requests
+    }
   };
 
   // Trust proxy setting is configured in index.ts - avoid duplicate configuration

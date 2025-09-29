@@ -1431,9 +1431,12 @@ export function registerRoutes(app: Express): Server {
             resolve({isAuthenticated: false});
           } else if (!session.passport?.user) {
             console.log('[WEBSOCKET] Session found but no authenticated user');
+            console.log('[WEBSOCKET] Session object:', JSON.stringify(session, null, 2));
             resolve({isAuthenticated: false});
           } else {
             console.log('[WEBSOCKET] Valid authenticated session found');
+            console.log('[WEBSOCKET] Session passport user:', JSON.stringify(session.passport.user, null, 2));
+            console.log('[WEBSOCKET] Extracted userId:', session.passport.user.id);
             resolve({isAuthenticated: true, userId: session.passport.user.id});
           }
         });
@@ -1441,6 +1444,7 @@ export function registerRoutes(app: Express): Server {
       
       if (!sessionData.isAuthenticated || !sessionData.userId) {
         console.log('[WEBSOCKET] Connection rejected: Invalid or expired session');
+        console.log('[WEBSOCKET] Session data check - isAuthenticated:', sessionData.isAuthenticated, 'userId:', sessionData.userId);
         ws.close(1008, 'Authentication required');
         return;
       }

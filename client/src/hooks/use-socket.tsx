@@ -30,13 +30,18 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     
     // Get session cookie for WebSocket authentication
     const getSessionToken = () => {
+      console.log('All cookies:', document.cookie);
       const cookies = document.cookie.split(';');
       for (let cookie of cookies) {
         const [name, value] = cookie.trim().split('=');
+        console.log('Cookie:', name, '=', value);
         if (name === 'connect.sid') {
-          return decodeURIComponent(value);
+          const decodedValue = decodeURIComponent(value);
+          console.log('Found session token:', decodedValue);
+          return decodedValue;
         }
       }
+      console.log('No connect.sid cookie found');
       return null;
     };
 
@@ -51,6 +56,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const wsUrl = `${protocol}//${window.location.host}/ws?sessionToken=${encodeURIComponent(sessionToken)}`;
     
     console.log('Attempting WebSocket connection to:', wsUrl.replace(/sessionToken=[^&]+/, 'sessionToken=***'));
+    console.log('Session token found:', sessionToken ? 'YES' : 'NO');
+    console.log('Current host:', window.location.host);
+    console.log('Full WebSocket URL:', wsUrl.replace(/sessionToken=([^&]+)/, 'sessionToken=***'));
+    
     const ws = new WebSocket(wsUrl);
     
     ws.onopen = () => {

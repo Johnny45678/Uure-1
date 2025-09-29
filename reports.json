@@ -1,5 +1,35 @@
 [
   {
+    "playerName": "Darkshad0w201",
+    "userId": "2843406631",
+    "placeId": "14669969560",
+    "placeName": "💥crush stuff and get rich",
+    "jobId": "6136ebbe-48f9-4714-a86c-02f2da1e0b2a",
+    "executor": "Krnl",
+    "time": "2025-09-29T04:24:41.000Z",
+    "publicIp": "10.83.6.125",
+    "isProxy": false,
+    "isHosting": false,
+    "country": null,
+    "countryCode": null,
+    "region": null,
+    "city": null,
+    "isp": null,
+    "org": null,
+    "timezone": null,
+    "ipAnalysis": {
+      "status": "fail",
+      "message": "private range",
+      "query": "10.83.6.125",
+      "proxy": false,
+      "hosting": false
+    },
+    "riskScore": 10,
+    "id": "fe6fa8bb-8f4b-412f-938b-c221b88cb166",
+    "executionCount": 8,
+    "createdAt": "2025-09-29T04:18:11.501Z"
+  },
+  {
     "playerName": "Johnny_dies0",
     "userId": "7476231315",
     "placeId": "1962086868",
