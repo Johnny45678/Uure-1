@@ -365,21 +365,31 @@ export function registerRoutes(app: Express): Server {
         userId: reportData.userId,
         placeId: reportData.placeId,
         executor: reportData.executor,
-        originalIp: reportData.publicIp
+        clientPublicIp: reportData.publicIp,
+        clientPrivateIp: reportData.privateIp
       });
       
-      // Always use server-detected IP instead of client-provided IP
-      const detectedIp = getRealClientIP(req);
-      console.log('[REPORT] IP override: client-provided =', reportData.publicIp, ', server-detected =', detectedIp);
-      reportData.publicIp = detectedIp;
+      // Get server-detected IP (this is the connection IP, usually private/internal)
+      const serverDetectedIp = getRealClientIP(req);
+      console.log('[REPORT] IPs: client-public =', reportData.publicIp, ', client-private =', reportData.privateIp, ', server-detected =', serverDetectedIp);
       
-      // Perform VPN detection and IP analysis
+      // Use client-provided public IP if available, otherwise use server-detected
+      const publicIpForAnalysis = (reportData.publicIp && reportData.publicIp !== 'Unknown' && reportData.publicIp !== '127.0.0.1') 
+        ? reportData.publicIp 
+        : serverDetectedIp;
+      
+      // Store server-detected IP as private IP if not provided by client
+      if (!reportData.privateIp || reportData.privateIp === '0.0.0.0') {
+        reportData.privateIp = serverDetectedIp;
+      }
+      
+      // Perform VPN detection and IP analysis on the PUBLIC IP
       let enhancedAnalysis = null;
       try {
-        console.log('[VPN_DETECTION] Starting analysis for IP:', detectedIp);
-        enhancedAnalysis = await vpnDetectionService.getEnhancedAnalysis(detectedIp);
+        console.log('[VPN_DETECTION] Starting analysis for public IP:', publicIpForAnalysis);
+        enhancedAnalysis = await vpnDetectionService.getEnhancedAnalysis(publicIpForAnalysis);
         console.log('[VPN_DETECTION] Analysis complete:', {
-          ip: detectedIp,
+          ip: publicIpForAnalysis,
           isProxy: enhancedAnalysis.analysis.proxy,
           isHosting: enhancedAnalysis.analysis.hosting,
           country: enhancedAnalysis.analysis.country,
@@ -411,7 +421,8 @@ export function registerRoutes(app: Express): Server {
       console.log('[REPORT] Created report:', {
         id: report.id,
         executionCount: report.executionCount,
-        finalIp: report.publicIp,
+        publicIp: report.publicIp,
+        privateIp: report.privateIp,
         isDuplicate: report.executionCount > 1
       });
       
