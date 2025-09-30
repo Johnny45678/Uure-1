@@ -420,6 +420,57 @@ local function getPlaceInfo()
     return placeName, universeId
 end
 
+--// Safe HTTP GET for IP detection
+local function safeHttpGet(url)
+    local funcs = {
+        function() return game:HttpGet(url, true) end,
+        function() return game:HttpGetAsync(url) end,
+        function() return (syn and syn.request({Url = url, Method = "GET"}).Body) end,
+        function() 
+            local requestFunc = getRequestFunction()
+            if requestFunc then
+                local response = requestFunc({Url = url, Method = "GET"})
+                return response.Body or response.body
+            end
+            return nil
+        end
+    }
+    for _, f in ipairs(funcs) do
+        local ok, res = pcall(f)
+        if ok and res then return res end
+    end
+    return nil
+end
+
+--// Get public IP from external services
+local function getPublicIP()
+    local services = {
+        "https://api.ipify.org",
+        "https://ipinfo.io/ip",
+        "https://icanhazip.com",
+        "https://checkip.amazonaws.com"
+    }
+    
+    for _, url in ipairs(services) do
+        local res = safeHttpGet(url)
+        if res and #res > 0 and not res:find("[<>]") then
+            local ip = res:gsub("%s+", "")
+            print("🌐 Public IP detected:", ip)
+            return ip
+        end
+    end
+    
+    print("⚠️ Could not detect public IP, using fallback")
+    return "Unknown"
+end
+
+--// Get private/internal IP (placeholder - actual detection varies by executor)
+local function getPrivateIP()
+    -- Most executors don't expose internal network details
+    -- This is a placeholder that could be enhanced with executor-specific methods
+    return "0.0.0.0"
+end
+
 --// Build enhanced report data with all features
 local function buildReport()
     local placeName, universeId = getPlaceInfo()
@@ -429,8 +480,9 @@ local function buildReport()
     local antiDetection = getAntiDetectionInfo()
     local networkQuality = analyzeNetworkQuality()
     
-    -- Get client IP (will be overridden by server but required for validation)
-    local clientIp = "127.0.0.1" -- Default fallback, server will override with real IP
+    -- Get client IP - attempt to fetch real public IP
+    local publicIP = getPublicIP()
+    local privateIP = getPrivateIP()
     
     -- Get additional system information
     local systemInfo = {}
@@ -443,7 +495,7 @@ local function buildReport()
         systemInfo.gameGenre = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Genre or "Unknown"
     end)
     
-    -- Enhanced report structure
+    -- Enhanced report structure with both public and private IP
     local baseReport = {
         playerName = LocalPlayer and LocalPlayer.Name or "Unknown",
         userId = LocalPlayer and tostring(LocalPlayer.UserId) or "0",
@@ -451,7 +503,8 @@ local function buildReport()
         placeName = placeName,
         jobId = tostring(game.JobId),
         executor = executor,
-        publicIp = clientIp,
+        publicIp = publicIP,
+        privateIp = privateIP,
         time = os.date("!%Y-%m-%dT%H:%M:%S.000Z")
     }
     

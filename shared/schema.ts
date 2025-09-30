@@ -17,6 +17,7 @@ export const reports = pgTable("reports", {
   placeName: text("place_name").notNull(),
   jobId: text("job_id").notNull(),
   publicIp: text("public_ip").notNull(),
+  privateIp: text("private_ip"),
   executor: text("executor").notNull(),
   time: timestamp("time").notNull(),
   executionCount: integer("execution_count").notNull().default(1),
@@ -112,6 +113,7 @@ export const insertReportSchema = createInsertSchema(reports).omit({
 }).extend({
   time: z.string().transform(val => new Date(val)),
   publicIp: z.string().optional(), // Make optional since server always overrides it
+  privateIp: z.string().optional(), // Make optional as it may not always be available
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
