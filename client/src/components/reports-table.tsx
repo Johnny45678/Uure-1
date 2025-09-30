@@ -433,7 +433,8 @@ export function ReportsTable() {
       "Place Name": report.placeName,
       "Place ID": report.placeId,
       "Job ID": report.jobId,
-      "IP Address": report.publicIp,
+      "Public IP": report.publicIp,
+      "Private IP": report.privateIp || "N/A",
       "Executor": report.executor,
       "Execution Count": report.executionCount,
       "Report Time": formatDateTimeTZ(report.time),
@@ -700,7 +701,7 @@ export function ReportsTable() {
                   <TableHead>Place ID</TableHead>
                   <TableHead>Job ID</TableHead>
                   <TableHead>Server Link</TableHead>
-                  <TableHead>IP Address</TableHead>
+                  <TableHead>IP Addresses</TableHead>
                   <TableHead 
                     className="cursor-pointer hover:text-foreground transition-colors"
                     onClick={() => handleSort("executor")}
@@ -778,19 +779,26 @@ export function ReportsTable() {
                         <span>Join Server</span>
                       </a>
                     </TableCell>
-                    <TableCell className="text-muted-foreground font-mono text-sm" data-testid="public-ip">
-                      <div className="flex items-center space-x-2">
-                        <span>{report.publicIp}</span>
-                        {report.publicIp !== "Unknown" && (
-                          <button
-                            onClick={() => openIPLocationMap(report.publicIp)}
-                            className="inline-flex items-center justify-center w-6 h-6 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
-                            title="Show location on map"
-                            data-testid="button-map"
-                          >
-                            <MapPin className="h-3 w-3" />
-                          </button>
-                        )}
+                    <TableCell className="text-muted-foreground font-mono text-sm" data-testid="ip-addresses">
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <span className="text-xs text-muted-foreground">Public:</span>
+                          <span>{report.publicIp}</span>
+                          {report.publicIp !== "Unknown" && (
+                            <button
+                              onClick={() => openIPLocationMap(report.publicIp)}
+                              className="inline-flex items-center justify-center w-5 h-5 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
+                              title="Show location on map"
+                              data-testid="button-map"
+                            >
+                              <MapPin className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <span className="text-xs text-muted-foreground">Private:</span>
+                          <span>{report.privateIp || "N/A"}</span>
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell>

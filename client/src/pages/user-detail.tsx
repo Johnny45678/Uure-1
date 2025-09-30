@@ -309,7 +309,7 @@ export default function UserDetailPage() {
             </div>
           </div>
           
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
             <div className="flex items-center space-x-2">
               <Calendar className="h-4 w-4 text-muted-foreground" />
               <span className="text-muted-foreground">First Seen:</span>
@@ -322,7 +322,7 @@ export default function UserDetailPage() {
             </div>
             <div className="flex items-center space-x-2">
               <MapPin className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">IP Address:</span>
+              <span className="text-muted-foreground">Public IP:</span>
               <span className="font-mono">{userInfo.publicIp}</span>
               {userInfo.publicIp !== "Unknown" && (
                 <button
@@ -334,6 +334,11 @@ export default function UserDetailPage() {
                   <MapPin className="h-3 w-3" />
                 </button>
               )}
+            </div>
+            <div className="flex items-center space-x-2">
+              <MapPin className="h-4 w-4 text-muted-foreground" />
+              <span className="text-muted-foreground">Private IP:</span>
+              <span className="font-mono">{userReports[0]?.privateIp || "N/A"}</span>
             </div>
           </div>
 
