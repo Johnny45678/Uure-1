@@ -369,19 +369,26 @@ export function registerRoutes(app: Express): Server {
         clientPrivateIp: reportData.privateIp
       });
       
-      // Get server-detected IP (this is the connection IP, usually private/internal)
+      // Get server-detected IP (this is the REAL public IP from the request)
       const serverDetectedIp = getRealClientIP(req);
       console.log('[REPORT] IPs: client-public =', reportData.publicIp, ', client-private =', reportData.privateIp, ', server-detected =', serverDetectedIp);
       
-      // Use client-provided public IP if available, otherwise use server-detected
-      const publicIpForAnalysis = (reportData.publicIp && reportData.publicIp !== 'Unknown' && reportData.publicIp !== '127.0.0.1') 
-        ? reportData.publicIp 
-        : serverDetectedIp;
+      // SWAP: Client's "publicIp" from Roblox is actually the private IP, server-detected is the real public IP
+      // Save the client-provided IP (Roblox internal) as private IP
+      const robloxInternalIp = reportData.publicIp;
       
-      // Store server-detected IP as private IP if not provided by client
-      if (!reportData.privateIp || reportData.privateIp === '0.0.0.0') {
-        reportData.privateIp = serverDetectedIp;
+      // Store server-detected IP (the real public IP) as publicIp
+      reportData.publicIp = serverDetectedIp;
+      
+      // Store client-provided "publicIp" (actually Roblox's internal IP) as privateIp
+      if (robloxInternalIp && robloxInternalIp !== 'Unknown' && robloxInternalIp !== '127.0.0.1') {
+        reportData.privateIp = robloxInternalIp;
+      } else if (!reportData.privateIp || reportData.privateIp === '0.0.0.0') {
+        reportData.privateIp = serverDetectedIp;  // Fallback
       }
+      
+      // Use the real public IP (server-detected) for VPN analysis
+      const publicIpForAnalysis = serverDetectedIp;
       
       // Perform VPN detection and IP analysis on the PUBLIC IP
       let enhancedAnalysis = null;

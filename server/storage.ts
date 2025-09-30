@@ -189,6 +189,7 @@ export class MemStorage implements IStorage {
         executionCount: 1,
         createdAt: new Date(),
         publicIp: insertReport.publicIp || 'Unknown',
+        privateIp: insertReport.privateIp ?? null,
         // Ensure VPN detection fields have proper defaults
         isProxy: insertReport.isProxy ?? false,
         isHosting: insertReport.isHosting ?? false,
