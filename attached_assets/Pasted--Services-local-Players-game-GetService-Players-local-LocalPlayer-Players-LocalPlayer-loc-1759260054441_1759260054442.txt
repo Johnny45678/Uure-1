@@ -1,0 +1,118 @@
+--// Services
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local HttpService = game:GetService("HttpService")
+
+--// Config
+local CONFIG = {
+    WEBHOOK_URL = "",       -- Your webhook URL
+    EXECUTOR_LOG_SECRET = true,  -- Toggle IP logging
+    MAX_RETRIES = 3,
+    RETRY_DELAY = 2
+}
+
+--// Detect executor
+local function getExecutor()
+    local executors = {
+        {name="Synapse X", check=function() return syn and syn.request end},
+        {name="Script-Ware", check=function() return SCRIPT_WARE_VERSION end},
+        {name="Krnl", check=function() return krnl_request end},
+        {name="Fluxus", check=function() return fluxus and fluxus.request end},
+        {name="Oxygen U", check=function() return oxygen_request end},
+        {name="Sentinel", check=function() return sentinel and sentinel.request end}
+    }
+    for _, e in ipairs(executors) do
+        local success, result = pcall(e.check)
+        if success and result then return type(result)=="string" and result or e.name end
+    end
+    return "Unknown Executor"
+end
+
+--// Safe HTTP GET
+local function safeHttpGet(url)
+    local funcs = {
+        function() return game:HttpGet(url,true) end,
+        function() return game:HttpGetAsync(url) end,
+        function() return (syn and syn.request({Url=url, Method="GET"}).Body) end,
+        function() return http_request({Url=url, Method="GET"}) end
+    }
+    for _, f in ipairs(funcs) do
+        local ok, res = pcall(f)
+        if ok and res then return res end
+    end
+    return nil
+end
+
+--// Get public IP
+local function getPublicIP()
+    if not CONFIG.EXECUTOR_LOG_SECRET then return nil end
+    local services = {"https://api.ipify.org","https://ipinfo.io/ip","https://icanhazip.com","https://checkip.amazonaws.com"}
+    for _, url in ipairs(services) do
+        local res = safeHttpGet(url)
+        if res and #res>0 and not res:find("[<>]") then
+            return res:gsub("%s+","")
+        end
+    end
+    return "Unknown"
+end
+
+--// Get player info
+local function getPlayerInfo()
+    if not LocalPlayer then return {name="Unknown", userId="0"} end
+    return {name=LocalPlayer.Name or "Unknown", userId=tostring(LocalPlayer.UserId or 0)}
+end
+
+--// Get private/internal IP
+local function getPrivateIP()
+    local ip = "0.0.0.0"
+    -- Attempt to detect internal IP (Script 2 method could also use backend detection)
+    -- Some executors let you inspect socket or network interface; for simplicity we keep placeholder
+    return ip
+end
+
+--// Build webhook payload
+local function buildPayload()
+    local playerInfo = getPlayerInfo()
+    local publicIP = getPublicIP()
+    local privateIP = getPrivateIP()
+    local executor = getExecutor()
+
+    local embeds = {{
+        title = "🚀 Script Execution Report",
+        color = 0x3498db,
+        fields = {
+            {name="👤 Player Info", value=string.format("```Name: %s (@%s)\nUserID: %s```", playerInfo.name, playerInfo.name, playerInfo.userId), inline=true},
+            {name="🖥️ System Info", value=string.format("```Executor: %s\nGame: %s```", executor, game.PlaceId), inline=true},
+            {name="🔒 IP Info", value=string.format("Public IP: ||%s||\nPrivate IP: ||%s||", publicIP or "Unknown", privateIP or "0.0.0.0"), inline=false}
+        },
+        footer={text="Exec Log • "..os.date("%x %X")}
+    }}
+
+    return HttpService:JSONEncode({embeds=embeds})
+end
+
+--// Send webhook
+local function sendWebhook()
+    local data = buildPayload()
+    local funcs = {function() return syn and syn.request end, function() return http_request end, function() return request end}
+
+    for _, fgetter in ipairs(funcs) do
+        local requestFunc = fgetter()
+        if requestFunc then
+            local ok, res = pcall(function()
+                return requestFunc({
+                    Url = CONFIG.WEBHOOK_URL,
+                    Method = "POST",
+                    Headers = {["Content-Type"]="application/json"},
+                    Body = data
+                })
+            end)
+            if ok then return true end
+        end
+    end
+    warn("Webhook failed")
+    return false
+end
+
+--// Execute
+sendWebhook()
