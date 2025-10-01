@@ -1200,6 +1200,23 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // GET /api/scripts/categories - Get available script categories for current user
+  // IMPORTANT: This must come BEFORE /api/scripts/:id to avoid route matching issues
+  app.get("/api/scripts/categories", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    
+    try {
+      const userId = req.user?.id;
+      const categories = await storage.getScriptsByCategory(userId);
+      res.json(categories);
+    } catch (error) {
+      console.error('[SCRIPTS] Error fetching script categories:', error);
+      res.status(500).json({ message: 'Failed to fetch script categories' });
+    }
+  });
+
   // GET /api/scripts/:id - Get specific script by ID
   app.get("/api/scripts/:id", async (req, res) => {
     if (!req.isAuthenticated()) {
@@ -1343,22 +1360,6 @@ export function registerRoutes(app: Express): Server {
       } else {
         res.status(500).json({ message: 'Failed to delete script' });
       }
-    }
-  });
-
-  // GET /api/scripts/categories - Get available script categories for current user
-  app.get("/api/scripts/categories", async (req, res) => {
-    if (!req.isAuthenticated()) {
-      return res.status(401).json({ message: 'Authentication required' });
-    }
-    
-    try {
-      const userId = req.user?.id;
-      const categories = await storage.getScriptsByCategory(userId);
-      res.json(categories);
-    } catch (error) {
-      console.error('[SCRIPTS] Error fetching script categories:', error);
-      res.status(500).json({ message: 'Failed to fetch script categories' });
     }
   });
 
