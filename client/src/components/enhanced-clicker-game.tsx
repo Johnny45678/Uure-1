@@ -140,8 +140,9 @@ export function EnhancedClickerGame() {
   const [showUpgrades, setShowUpgrades] = useState(false);
   
   const clickTimestamps = useRef<number[]>([]);
-  const animationTimeoutRef = useRef<NodeJS.Timeout>();
-  const floatingScoreTimeoutRef = useRef<NodeJS.Timeout>();
+  const animationTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const floatingScoreTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const achievementTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Calculate clicks per second and track max
   useEffect(() => {
@@ -163,10 +164,18 @@ export function EnhancedClickerGame() {
       const interval = setInterval(() => {
         setGameStats(prev => {
           const autoValue = prev.upgrades.autoClicker * prev.multiplier;
+          const newScore = prev.score + autoValue;
+          
+          // Award coins based on score thresholds crossed (same logic as manual clicks)
+          const coinsBefore = Math.floor(prev.score / 5);
+          const coinsAfter = Math.floor(newScore / 5);
+          const newCoins = coinsAfter - coinsBefore;
+          
           return {
             ...prev,
-            score: prev.score + autoValue,
-            currency: prev.currency + Math.floor(autoValue / 5)
+            score: newScore,
+            bestScore: Math.max(prev.bestScore, newScore),
+            currency: prev.currency + newCoins
           };
         });
       }, 1000);
@@ -175,9 +184,13 @@ export function EnhancedClickerGame() {
     }
   }, [gameStats.upgrades.autoClicker, gameStats.multiplier]);
 
-  // Save to localStorage whenever gameStats change
+  // Save to localStorage with debouncing to avoid jank
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(gameStats));
+    const timeoutId = setTimeout(() => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(gameStats));
+    }, 300);
+    
+    return () => clearTimeout(timeoutId);
   }, [gameStats]);
 
   // Check for new achievements
@@ -195,9 +208,29 @@ export function EnhancedClickerGame() {
       }));
       
       setNewAchievements(newlyUnlocked.map(a => a.id));
-      setTimeout(() => setNewAchievements([]), 3000);
+      
+      // Clear existing achievement timeout and set new one
+      if (achievementTimeoutRef.current) {
+        clearTimeout(achievementTimeoutRef.current);
+      }
+      achievementTimeoutRef.current = setTimeout(() => setNewAchievements([]), 3000);
     }
   }, [gameStats.score, gameStats.totalClicks, maxCPS]);
+
+  // Cleanup all timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (animationTimeoutRef.current) {
+        clearTimeout(animationTimeoutRef.current);
+      }
+      if (floatingScoreTimeoutRef.current) {
+        clearTimeout(floatingScoreTimeoutRef.current);
+      }
+      if (achievementTimeoutRef.current) {
+        clearTimeout(achievementTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleClick = useCallback(() => {
     const now = Date.now();
@@ -253,12 +286,15 @@ export function EnhancedClickerGame() {
   }, [gameStats.upgrades, gameStats.multiplier]);
 
   const handleReset = () => {
+    // Recalculate multiplier from upgrades instead of resetting to 1
+    const recalculatedMultiplier = 1 + (gameStats.upgrades.multiplier * 0.5);
+    
     const newStats: EnhancedGameStats = {
       score: 0,
       totalClicks: 0,
       startTime: Date.now(),
       bestScore: gameStats.bestScore, // Keep best score
-      multiplier: 1,
+      multiplier: recalculatedMultiplier, // Preserve multiplier from upgrades
       currency: gameStats.currency, // Keep currency
       upgrades: gameStats.upgrades, // Keep upgrades
       achievements: gameStats.achievements // Keep achievements
