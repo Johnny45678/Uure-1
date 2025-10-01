@@ -140,6 +140,7 @@ export function EnhancedClickerGame() {
   const [showUpgrades, setShowUpgrades] = useState(false);
   
   const clickTimestamps = useRef<number[]>([]);
+  const lastClickTime = useRef<number>(0);
   const animationTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const floatingScoreTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const achievementTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
@@ -236,6 +237,11 @@ export function EnhancedClickerGame() {
     const now = Date.now();
     clickTimestamps.current.push(now);
     
+    // Detect rapid clicking (if clicking faster than 10 CPS / 100ms between clicks)
+    const timeSinceLastClick = now - lastClickTime.current;
+    const isRapidClick = timeSinceLastClick < 100;
+    lastClickTime.current = now;
+    
     // Calculate click value with upgrades
     const baseValue = gameStats.upgrades.clickPower;
     const isLucky = Math.random() < (gameStats.upgrades.luckyChance * 0.01);
@@ -260,29 +266,32 @@ export function EnhancedClickerGame() {
       };
     });
 
-    // Set floating score text
-    setFloatingScoreText(isLucky ? `LUCKY! +${clickValue}` : `+${clickValue}`);
-    
-    // Trigger animations
-    setIsAnimating(true);
-    setShowFloatingScore(true);
+    // Skip animations during rapid clicking for better performance
+    if (!isRapidClick) {
+      // Set floating score text
+      setFloatingScoreText(isLucky ? `LUCKY! +${clickValue}` : `+${clickValue}`);
+      
+      // Trigger animations
+      setIsAnimating(true);
+      setShowFloatingScore(true);
 
-    // Clear existing timeouts
-    if (animationTimeoutRef.current) {
-      clearTimeout(animationTimeoutRef.current);
+      // Clear existing timeouts
+      if (animationTimeoutRef.current) {
+        clearTimeout(animationTimeoutRef.current);
+      }
+      if (floatingScoreTimeoutRef.current) {
+        clearTimeout(floatingScoreTimeoutRef.current);
+      }
+
+      // Reset animations
+      animationTimeoutRef.current = setTimeout(() => {
+        setIsAnimating(false);
+      }, 200);
+
+      floatingScoreTimeoutRef.current = setTimeout(() => {
+        setShowFloatingScore(false);
+      }, 800);
     }
-    if (floatingScoreTimeoutRef.current) {
-      clearTimeout(floatingScoreTimeoutRef.current);
-    }
-
-    // Reset animations
-    animationTimeoutRef.current = setTimeout(() => {
-      setIsAnimating(false);
-    }, 200);
-
-    floatingScoreTimeoutRef.current = setTimeout(() => {
-      setShowFloatingScore(false);
-    }, 800);
   }, [gameStats.upgrades, gameStats.multiplier]);
 
   const handleReset = () => {
