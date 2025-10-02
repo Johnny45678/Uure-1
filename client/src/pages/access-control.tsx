@@ -67,10 +67,10 @@ export default function AccessControlPage() {
                 <Shield className="h-10 w-10 text-primary" />
               </div>
               <h1 className="text-4xl font-bold text-foreground mb-2">
-                Wow welcome
+                Access Control
               </h1>
               <p className="text-xl text-muted-foreground">
-                final security check
+                Enter password to continue
               </p>
             </div>
 
