@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, Lock, AlertTriangle } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Shield } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -37,9 +36,8 @@ export default function AccessControlPage() {
       if (result.success) {
         toast({
           title: "Access granted",
-          description: "You can now access the application via HTTPS",
+          description: "Welcome to the dashboard",
         });
-        // Redirect to main application using wouter
         setLocation('/');
       } else {
         toast({
@@ -60,66 +58,52 @@ export default function AccessControlPage() {
   };
 
   return (
-    <div className="min-h-screen flex bg-background">
-      {/* Main Content */}
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <div className="mx-auto w-16 h-16 bg-destructive rounded-full flex items-center justify-center mb-4">
-              <Lock className="h-8 w-8 text-destructive-foreground" />
-            </div>
-            <h1 className="text-3xl font-bold text-foreground">Access Restricted</h1>
-            <p className="text-muted-foreground mt-2">HTTPS access requires authorization</p>
-          </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-destructive" />
-                HTTPS Access Control
-              </CardTitle>
-              <CardDescription>
-                You are accessing this application via HTTPS. Please enter the bypass password to continue.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="password">Bypass Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    data-testid="input-password"
-                    placeholder="Enter bypass password"
-                    {...form.register("password")}
-                    disabled={isLoading}
-                  />
-                  {form.formState.errors.password && (
-                    <p className="text-sm text-destructive">
-                      {form.formState.errors.password.message}
-                    </p>
-                  )}
-                </div>
-
-                <Button 
-                  type="submit" 
-                  className="w-full" 
-                  disabled={isLoading}
-                  data-testid="button-verify"
-                >
-                  {isLoading ? "Verifying..." : "Verify Access"}
-                </Button>
-              </form>
-
-              <div className="mt-6 p-4 bg-muted rounded-lg">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Shield className="h-4 w-4" />
-                  <span>Alternatively, you can access this application using HTTP instead of HTTPS</span>
-                </div>
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 dark:from-background dark:via-background dark:to-primary/10 p-4">
+      <div className="w-full max-w-md">
+        <Card className="border-2 shadow-xl">
+          <CardContent className="pt-8 pb-8">
+            <div className="text-center mb-8">
+              <div className="mx-auto w-20 h-20 bg-primary/10 dark:bg-primary/20 rounded-full flex items-center justify-center mb-6">
+                <Shield className="h-10 w-10 text-primary" />
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              <h1 className="text-4xl font-bold text-foreground mb-2">
+                Wow welcome
+              </h1>
+              <p className="text-xl text-muted-foreground">
+                final security check
+              </p>
+            </div>
+
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <div className="space-y-3">
+                <Input
+                  id="password"
+                  type="password"
+                  data-testid="input-password"
+                  placeholder="Enter password"
+                  className="h-12 text-lg"
+                  {...form.register("password")}
+                  disabled={isLoading}
+                  autoFocus
+                />
+                {form.formState.errors.password && (
+                  <p className="text-sm text-destructive">
+                    {form.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+
+              <Button 
+                type="submit" 
+                className="w-full h-12 text-lg" 
+                disabled={isLoading}
+                data-testid="button-verify"
+              >
+                {isLoading ? "Verifying..." : "Continue"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

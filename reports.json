@@ -8,7 +8,7 @@
     "publicIp": "185.104.12.214",
     "privateIp": "10.83.3.75",
     "executor": "Delta",
-    "time": "2025-10-02T21:36:27.000Z",
+    "time": "2025-10-02T21:37:43.000Z",
     "isProxy": false,
     "isHosting": false,
     "country": "Germany",
@@ -40,7 +40,7 @@
     },
     "riskScore": 0,
     "id": "4d846fb1-7f33-45e4-81ea-6c53f4957f0c",
-    "executionCount": 1,
+    "executionCount": 3,
     "createdAt": "2025-10-02T21:36:27.622Z"
   },
   {
