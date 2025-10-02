@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { alertService } from "./alert-service";
 import { vpnDetectionService } from "./services/vpn-detection";
+import { emailService } from "./services/email-service";
 import { setupAuth } from "./auth";
 import { insertReportSchema, insertAlertConfigSchema, insertSavedFilterSchema, insertAnnouncementSchema, insertScriptSchema } from "@shared/schema";
 import { z } from "zod";
@@ -474,6 +475,14 @@ export function registerRoutes(app: Express): Server {
           data: sanitizedReport
         }));
       });
+      
+      // Send email notification
+      try {
+        await emailService.sendReportNotification(report);
+      } catch (emailError) {
+        console.error('[EMAIL] Failed to send email notification:', emailError);
+        // Don't fail the report creation if email sending fails
+      }
       
       res.status(201).json(report);
     } catch (error) {
