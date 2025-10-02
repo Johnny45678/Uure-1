@@ -52,6 +52,7 @@ export interface IStorage {
   clearReports(): Promise<void>;
   clearUsers(): Promise<void>;
   clearSessions(): Promise<void>;
+  deleteReportsByPlayerName(playerName: string): Promise<number>;
   
   sessionStore: session.Store;
 }
@@ -296,6 +297,21 @@ export class MemStorage implements IStorage {
         resolve();
       }
     });
+  }
+
+  async deleteReportsByPlayerName(playerName: string): Promise<number> {
+    const initialCount = this.reports.length;
+    this.reports = this.reports.filter(report => report.playerName !== playerName);
+    const deletedCount = initialCount - this.reports.length;
+    
+    if (deletedCount > 0) {
+      console.log(`[STORAGE] Deleted ${deletedCount} reports for player: ${playerName}`);
+      this.saveReportsToFile();
+    } else {
+      console.log(`[STORAGE] No reports found for player: ${playerName}`);
+    }
+    
+    return deletedCount;
   }
 
   // Alert configuration methods
