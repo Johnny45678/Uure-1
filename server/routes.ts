@@ -366,7 +366,7 @@ export function registerRoutes(app: Express): Server {
   }
 
   // POST /api/report endpoint with rate limiting
-  app.post("/api/report", rateLimitMiddleware, verifyAuthToken, async (req, res) => {
+  app.post("/api/report", rateLimitMiddleware, async (req, res) => {
     try {
       console.log('[REPORT] Received report submission:', {
         ip: getRealClientIP(req),
