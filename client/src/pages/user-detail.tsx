@@ -1,29 +1,18 @@
-import { useState, useMemo, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useMemo, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, ExternalLink, MapPin, User, Calendar, Clock, Gamepad2, Mic } from "lucide-react";
+import { ArrowLeft, ExternalLink, MapPin, User, Calendar, Clock, Gamepad2 } from "lucide-react";
 import { Report } from "@shared/schema";
 import { formatDateTimeTZ } from "@/lib/time";
-import { useToast } from "@/hooks/use-toast";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { queryClient } from "@/lib/queryClient";
 
 export default function UserDetailPage() {
-  const { toast } = useToast();
   const params = useParams();
   const userId = params.userId;
-  
-  // Send Announcement dialog state
-  const [announcementDialog, setAnnouncementDialog] = useState(false);
-  const [announcementTitle, setAnnouncementTitle] = useState("");
-  const [announcementMessage, setAnnouncementMessage] = useState("");
 
   const { data: allReports, isLoading, error } = useQuery<Report[]>({
     queryKey: ["/api/reports"],
@@ -88,75 +77,6 @@ export default function UserDetailPage() {
       lastSeen: latestReport.time,
     };
   }, [userReports]);
-
-  // Send targeted announcement mutation
-  const sendAnnouncementMutation = useMutation({
-    mutationFn: async (data: { userId: string; playerName: string; title: string; message: string }) => {
-      return apiRequest("POST", "/api/announcements/targeted", data);
-    },
-    onSuccess: (data, variables) => {
-      toast({
-        title: "Announcement Sent",
-        description: `Announcement "${variables.title}" sent to ${variables.playerName}`,
-      });
-      setAnnouncementDialog(false);
-      setAnnouncementTitle("");
-      setAnnouncementMessage("");
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Failed to Send Announcement",
-        description: error.message || "An error occurred while sending the announcement. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  // Handle opening send announcement dialog
-  const handleSendAnnouncement = () => {
-    if (!userInfo) return;
-    setAnnouncementDialog(true);
-  };
-
-  // Handle sending the announcement
-  const handleSubmitAnnouncement = () => {
-    if (!userInfo) return;
-    
-    const title = announcementTitle.trim();
-    const message = announcementMessage.trim();
-    
-    if (!title) {
-      toast({
-        title: "Title Required",
-        description: "Please enter an announcement title.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    if (!message) {
-      toast({
-        title: "Message Required",
-        description: "Please enter an announcement message.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    sendAnnouncementMutation.mutate({
-      userId: userInfo.userId,
-      playerName: userInfo.playerName,
-      title,
-      message,
-    });
-  };
-
-  // Handle dialog close with cleanup
-  const handleCloseAnnouncementDialog = () => {
-    setAnnouncementDialog(false);
-    setAnnouncementTitle("");
-    setAnnouncementMessage("");
-  };
 
   const generateServerURL = (placeId: string, jobId: string) => {
     return `https://www.roblox.com/games/${placeId}?serverJobId=${jobId}`;
@@ -258,23 +178,12 @@ export default function UserDetailPage() {
   return (
     <div className="container mx-auto p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <Button variant="outline" asChild data-testid="button-back">
-          <Link href="/">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Dashboard
-          </Link>
-        </Button>
-        <Button 
-          onClick={handleSendAnnouncement}
-          className="inline-flex items-center space-x-2"
-          data-testid="button-send-announcement-user-detail"
-          disabled={sendAnnouncementMutation.isPending}
-        >
-          <Mic className="h-4 w-4" />
-          <span>Send Announcement</span>
-        </Button>
-      </div>
+      <Button variant="outline" asChild data-testid="button-back">
+        <Link href="/">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Dashboard
+        </Link>
+      </Button>
 
       {/* User Info Card */}
       <Card>
@@ -424,71 +333,6 @@ export default function UserDetailPage() {
           </div>
         </CardContent>
       </Card>
-
-      {/* Send Announcement Dialog */}
-      <Dialog open={announcementDialog} onOpenChange={handleCloseAnnouncementDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Send Announcement</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            {userInfo && (
-              <div className="bg-accent/20 p-4 rounded-lg">
-                <h4 className="font-medium text-foreground mb-2">Target User</h4>
-                <div className="space-y-1">
-                  <p className="text-sm">
-                    <span className="font-medium">Player Name:</span> {userInfo.playerName}
-                  </p>
-                  <p className="text-sm">
-                    <span className="font-medium">User ID:</span> {userInfo.userId}
-                  </p>
-                </div>
-              </div>
-            )}
-            <div>
-              <Label htmlFor="announcement-title">Announcement Title *</Label>
-              <Input
-                id="announcement-title"
-                value={announcementTitle}
-                onChange={(e) => setAnnouncementTitle(e.target.value)}
-                placeholder="Enter announcement title..."
-                data-testid="input-announcement-title"
-                disabled={sendAnnouncementMutation.isPending}
-              />
-            </div>
-            <div>
-              <Label htmlFor="announcement-message">Message *</Label>
-              <Textarea
-                id="announcement-message"
-                value={announcementMessage}
-                onChange={(e) => setAnnouncementMessage(e.target.value)}
-                placeholder="Enter your announcement message..."
-                rows={4}
-                data-testid="input-announcement-message"
-                disabled={sendAnnouncementMutation.isPending}
-              />
-            </div>
-            <div className="flex justify-end space-x-2">
-              <Button
-                variant="outline"
-                onClick={handleCloseAnnouncementDialog}
-                disabled={sendAnnouncementMutation.isPending}
-                data-testid="button-cancel-announcement"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSubmitAnnouncement}
-                disabled={sendAnnouncementMutation.isPending || !announcementTitle.trim() || !announcementMessage.trim()}
-                data-testid="button-send-announcement"
-              >
-                <Mic className="h-4 w-4 mr-2" />
-                {sendAnnouncementMutation.isPending ? "Sending..." : "Send Announcement"}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
