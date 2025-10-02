@@ -20,9 +20,10 @@ Preferred communication style: Simple, everyday language.
 - **Framework**: Express.js with TypeScript running on Node.js
 - **Authentication**: Passport.js with local strategy using scrypt for password hashing
 - **Session Management**: Express sessions with PostgreSQL-backed session store
-- **API Design**: RESTful endpoints with token-based authentication for external report submission
+- **API Design**: RESTful endpoints for external report submission (no auth token required)
 - **Real-time Communication**: WebSocket server for broadcasting new reports to connected clients
 - **Error Handling**: Centralized error middleware with proper HTTP status codes
+- **Email Notifications**: Gmail integration via Google APIs for automated report notifications
 
 ## Data Storage
 - **Database**: PostgreSQL with Drizzle ORM for type-safe database operations
@@ -34,9 +35,13 @@ Preferred communication style: Simple, everyday language.
 ## Authentication & Authorization
 - **User Authentication**: Session-based authentication using Passport.js local strategy
 - **Password Security**: Scrypt-based password hashing with salt for secure storage
-- **API Security**: X-Auth-Token header validation for external API endpoints
+- **API Security**: Rate limiting (100 requests/minute per IP) for external report endpoint
 - **Session Management**: Secure session handling with configurable session store
 - **Route Protection**: Protected routes with authentication middleware and redirect logic
+
+## Recent Changes (October 2025)
+- **Gmail Integration**: Set up Gmail API connection for automated email notifications when new reports are submitted
+- **Auth Token Removal**: Removed X-Auth-Token requirement from /api/report endpoint - the endpoint is now publicly accessible with only rate limiting protection
 
 # External Dependencies
 
@@ -44,6 +49,7 @@ Preferred communication style: Simple, everyday language.
 - **Database**: Neon Database (serverless PostgreSQL) for primary data storage
 - **WebSocket**: Native WebSocket implementation for real-time communication
 - **Session Store**: PostgreSQL with connect-pg-simple for session persistence
+- **Gmail API**: Google APIs integration for sending automated email notifications
 
 ## Development Tools
 - **Vite**: Modern build tool with React plugin and TypeScript support
