@@ -188,14 +188,32 @@ export default function UserDetailPage() {
       {/* User Info Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center space-x-3">
-            <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-              <User className="h-6 w-6 text-primary" />
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
+                <User className="h-6 w-6 text-primary" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold">{userInfo.playerName}</h1>
+                <p className="text-muted-foreground font-mono">{userInfo.userId}</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-2xl font-bold">{userInfo.playerName}</h1>
-              <p className="text-muted-foreground font-mono">{userInfo.userId}</p>
-            </div>
+            <Button
+              asChild
+              variant="default"
+              size="default"
+              data-testid="button-roblox-profile"
+            >
+              <a
+                href={`https://www.roblox.com/users/${userInfo.userId}/profile`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center space-x-2"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span>View Roblox Profile</span>
+              </a>
+            </Button>
           </CardTitle>
         </CardHeader>
         <CardContent>
