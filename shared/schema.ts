@@ -101,6 +101,13 @@ export const scripts = pgTable("scripts", {
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
 });
 
+export const apiTokens = pgTable("api_tokens", {
+  token: text("token").primaryKey(), // The actual token (hashed or encrypted in production)
+  expiresAt: timestamp("expires_at").notNull(), // Token expiration timestamp
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  permanent: boolean("permanent").notNull().default(false), // Whether token is permanent
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -162,12 +169,18 @@ export const insertScriptSchema = createInsertSchema(scripts).omit({
   tags: z.array(z.string()).optional(), // Validate tags as array of strings
 });
 
+export const insertApiTokenSchema = createInsertSchema(apiTokens).omit({
+  createdAt: true,
+});
+
 export type InsertSavedFilter = z.infer<typeof insertSavedFilterSchema>;
 export type SavedFilter = typeof savedFilters.$inferSelect;
 export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
 export type Announcement = typeof announcements.$inferSelect;
 export type InsertScript = z.infer<typeof insertScriptSchema>;
 export type Script = typeof scripts.$inferSelect;
+export type InsertApiToken = z.infer<typeof insertApiTokenSchema>;
+export type ApiToken = typeof apiTokens.$inferSelect;
 
 export interface ReportStats {
   totalReports: number;
