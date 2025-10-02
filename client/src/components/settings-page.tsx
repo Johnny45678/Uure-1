@@ -90,6 +90,7 @@ export function SettingsPage() {
   const { settings, updateSetting, saveSettings, resetSettings, hasChanges } = useSettings();
   const [isLoading, setIsLoading] = useState(false);
   const [generatedToken, setGeneratedToken] = useState<string>("");
+  const [isPermanentToken, setIsPermanentToken] = useState(false);
   const { toast } = useToast();
 
   // Query to get token info
@@ -105,7 +106,9 @@ export function SettingsPage() {
   // Mutation to generate new token
   const generateTokenMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiRequest("POST", "/api/auth/token/generate");
+      const response = await apiRequest("POST", "/api/auth/token/generate", {
+        permanent: isPermanentToken
+      });
       return response.json();
     },
     onSuccess: (data) => {
@@ -113,7 +116,9 @@ export function SettingsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/token/info"] });
       toast({
         title: "Token generated",
-        description: "New API token has been generated successfully.",
+        description: data.permanent 
+          ? "Permanent API token has been generated successfully."
+          : "New API token has been generated successfully.",
       });
     },
     onError: (error) => {
@@ -559,6 +564,23 @@ export function SettingsPage() {
               )}
 
               <div className="space-y-4">
+                <div className="flex items-center space-x-2 p-3 bg-muted rounded-lg">
+                  <Checkbox
+                    id="permanent-token"
+                    checked={isPermanentToken}
+                    onCheckedChange={(checked) => setIsPermanentToken(checked as boolean)}
+                    data-testid="checkbox-permanent-token"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="permanent-token" className="cursor-pointer">
+                      Generate permanent token
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Permanent tokens never expire (recommended for production scripts)
+                    </p>
+                  </div>
+                </div>
+
                 <Button 
                   onClick={() => generateTokenMutation.mutate()}
                   disabled={generateTokenMutation.isPending}
