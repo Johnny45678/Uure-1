@@ -1,9 +1,13 @@
-import { Resend } from 'resend';
+import { google } from 'googleapis';
 import type { Report } from '@shared/schema';
 
 let connectionSettings: any;
 
-async function getCredentials() {
+async function getAccessToken() {
+  if (connectionSettings && connectionSettings.settings.expires_at && new Date(connectionSettings.settings.expires_at).getTime() > Date.now()) {
+    return connectionSettings.settings.access_token;
+  }
+  
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY 
     ? 'repl ' + process.env.REPL_IDENTITY 
@@ -16,7 +20,7 @@ async function getCredentials() {
   }
 
   connectionSettings = await fetch(
-    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=resend',
+    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-mail',
     {
       headers: {
         'Accept': 'application/json',
@@ -25,18 +29,23 @@ async function getCredentials() {
     }
   ).then(res => res.json()).then(data => data.items?.[0]);
 
-  if (!connectionSettings || (!connectionSettings.settings.api_key)) {
-    throw new Error('Resend not connected');
+  const accessToken = connectionSettings?.settings?.access_token || connectionSettings.settings?.oauth?.credentials?.access_token;
+
+  if (!connectionSettings || !accessToken) {
+    throw new Error('Gmail not connected');
   }
-  return {apiKey: connectionSettings.settings.api_key, fromEmail: connectionSettings.settings.from_email};
+  return accessToken;
 }
 
-async function getUncachableResendClient() {
-  const { apiKey, fromEmail } = await getCredentials();
-  return {
-    client: new Resend(apiKey),
-    fromEmail: fromEmail
-  };
+async function getUncachableGmailClient() {
+  const accessToken = await getAccessToken();
+
+  const oauth2Client = new google.auth.OAuth2();
+  oauth2Client.setCredentials({
+    access_token: accessToken
+  });
+
+  return google.gmail({ version: 'v1', auth: oauth2Client });
 }
 
 export class EmailService {
@@ -58,7 +67,7 @@ export class EmailService {
     }
 
     try {
-      const { client, fromEmail } = await getUncachableResendClient();
+      const gmail = await getUncachableGmailClient();
       
       const serverUrl = `https://www.roblox.com/games/${report.placeId}/${report.placeName.replace(/[^a-zA-Z0-9]+/g, '-')}?serverJobId=${report.jobId}`;
       const profileUrl = `https://www.roblox.com/users/${report.userId}/profile`;
@@ -117,14 +126,31 @@ export class EmailService {
         </html>
       `;
 
-      await client.emails.send({
-        from: fromEmail,
-        to: this.notificationEmail,
-        subject: `🚨 New Script Report: ${report.playerName} in ${report.placeName}`,
-        html: emailHtml,
+      const subject = `🚨 New Script Report: ${report.playerName} in ${report.placeName}`;
+      
+      const message = [
+        `To: ${this.notificationEmail}`,
+        `Subject: ${subject}`,
+        'MIME-Version: 1.0',
+        'Content-Type: text/html; charset=utf-8',
+        '',
+        emailHtml
+      ].join('\n');
+
+      const encodedMessage = Buffer.from(message)
+        .toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+
+      await gmail.users.messages.send({
+        userId: 'me',
+        requestBody: {
+          raw: encodedMessage,
+        },
       });
 
-      console.log(`[EMAIL_SERVICE] Notification sent successfully to ${this.notificationEmail}`);
+      console.log(`[EMAIL_SERVICE] Notification sent successfully to ${this.notificationEmail} via Gmail`);
     } catch (error) {
       console.error('[EMAIL_SERVICE] Failed to send email notification:', error);
       throw error;
