@@ -310,8 +310,9 @@ export function ReportsTable() {
     return colors[executor] || "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-100";
   };
 
-  const generateServerURL = (placeId: string, jobId: string) => {
-    return `https://www.roblox.com/games/${placeId}?jobId=${jobId}`;
+  const generateServerURL = (placeId: string, jobId: string, placeName: string) => {
+    const urlSafePlaceName = placeName.replace(/[^a-zA-Z0-9]+/g, '-');
+    return `https://www.roblox.com/games/${placeId}/${urlSafePlaceName}?serverJobId=${jobId}`;
   };
 
   const openIPLocationMap = async (ipAddress: string) => {
@@ -689,7 +690,7 @@ export function ReportsTable() {
                     </TableCell>
                     <TableCell>
                       <a 
-                        href={generateServerURL(report.placeId, report.jobId)}
+                        href={generateServerURL(report.placeId, report.jobId, report.placeName)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center space-x-1 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
