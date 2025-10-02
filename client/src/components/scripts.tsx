@@ -301,6 +301,8 @@ export function Scripts({
   };
 
   const handleCreateScript = (data: ScriptFormData) => {
+    console.log('Creating script with data:', data);
+    console.log('Form errors:', form.formState.errors);
     createScriptMutation.mutate(data);
   };
 
@@ -391,7 +393,7 @@ export function Scripts({
               <DialogHeader>
                 <DialogTitle>Create New Script</DialogTitle>
                 <DialogDescription>
-                  Fill in the details below to create a new script. You can set privacy options and organize your script with categories and tags.
+                  Fill in the details below to create a new script. You can set privacy options and organize your script with categories and tags. Fields marked with * are required.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex-1 overflow-y-auto">
@@ -411,7 +413,7 @@ export function Scripts({
                             name="name"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Script Name</FormLabel>
+                                <FormLabel>Script Name *</FormLabel>
                                 <FormControl>
                                   <Input placeholder="Enter script name" {...field} data-testid="input-script-name" />
                                 </FormControl>
@@ -513,7 +515,7 @@ export function Scripts({
                             name="content"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Script Content</FormLabel>
+                                <FormLabel>Script Content *</FormLabel>
                                 <FormControl>
                                   <Textarea 
                                     placeholder="Enter your script code here..." 
