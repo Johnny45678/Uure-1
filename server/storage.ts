@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { writeFileSync, readFileSync, existsSync } from "fs";
 import session from "express-session";
 import createMemoryStore from "memorystore";
+import { emailService } from "./services/email-service";
 
 const MemoryStore = createMemoryStore(session);
 
@@ -222,6 +223,11 @@ export class MemStorage implements IStorage {
       
       // Save to file
       this.saveReportsToFile();
+      
+      // Send email notification for new reports (don't wait for it)
+      emailService.sendReportNotification(report).catch(error => {
+        console.error('[STORAGE] Email notification failed:', error);
+      });
       
       return report;
     }
