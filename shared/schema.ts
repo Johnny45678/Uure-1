@@ -7,6 +7,7 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  role: text("role").notNull().default("user"), // 'admin' or 'user'
 });
 
 export const reports = pgTable("reports", {
@@ -111,6 +112,8 @@ export const apiTokens = pgTable("api_tokens", {
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
+}).extend({
+  role: z.enum(['admin', 'user']).optional().default('user'),
 });
 
 export const insertReportSchema = createInsertSchema(reports).omit({
