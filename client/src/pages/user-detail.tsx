@@ -79,7 +79,7 @@ export default function UserDetailPage() {
   }, [userReports]);
 
   const generateServerURL = (placeId: string, jobId: string) => {
-    return `https://www.roblox.com/games/${placeId}?serverJobId=${jobId}`;
+    return `https://www.roblox.com/games/${placeId}?jobId=${jobId}`;
   };
 
   const openIPLocationMap = async (ipAddress: string) => {
