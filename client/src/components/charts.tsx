@@ -41,8 +41,10 @@ export function Charts() {
 
   const executorChartRef = useRef<HTMLCanvasElement>(null);
   const hourlyChartRef = useRef<HTMLCanvasElement>(null);
+  const dailyChartRef = useRef<HTMLCanvasElement>(null);
   const executorChartInstance = useRef<any>(null);
   const hourlyChartInstance = useRef<any>(null);
+  const dailyChartInstance = useRef<any>(null);
 
   const executorData = useMemo(() => {
     if (!reports) return { labels: [], data: [], colors: [] };
@@ -97,19 +99,52 @@ export function Charts() {
     };
   }, [reports]);
 
+  const dailyData = useMemo(() => {
+    if (!reports) return { labels: [], data: [] };
+
+    // Get last 7 days
+    const days: string[] = [];
+    const today = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - i);
+      days.push(date.toISOString().split('T')[0]);
+    }
+
+    // Count reports by day
+    const dailyCounts = days.map(day => {
+      return reports.filter(report => {
+        const reportDate = new Date(report.time).toISOString().split('T')[0];
+        return reportDate === day;
+      }).length;
+    });
+
+    // Generate labels
+    const labels = days.map(day => {
+      const date = new Date(day);
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric'
+      }).format(date);
+    });
+
+    return {
+      labels,
+      data: dailyCounts,
+    };
+  }, [reports]);
+
+  // Load Chart.js dynamically - separate effect
   useEffect(() => {
-    // Load Chart.js dynamically
     if (typeof window !== 'undefined' && !window.Chart) {
       const script = document.createElement('script');
       script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
-      script.onload = () => {
-        // Charts will be created when this effect runs again
-      };
       document.head.appendChild(script);
-      return;
     }
+  }, []);
 
-    if (!window.Chart || !executorChartRef.current || !hourlyChartRef.current) return;
+  useEffect(() => {
+    if (!window.Chart || !executorChartRef.current || !hourlyChartRef.current || !dailyChartRef.current) return;
 
     // Destroy existing charts
     if (executorChartInstance.current) {
@@ -117,6 +152,9 @@ export function Charts() {
     }
     if (hourlyChartInstance.current) {
       hourlyChartInstance.current.destroy();
+    }
+    if (dailyChartInstance.current) {
+      dailyChartInstance.current.destroy();
     }
 
     // Create executor pie chart
@@ -178,6 +216,39 @@ export function Charts() {
       });
     }
 
+    // Create daily bar chart
+    if (dailyData.labels.length > 0) {
+      dailyChartInstance.current = new window.Chart(dailyChartRef.current, {
+        type: 'bar',
+        data: {
+          labels: dailyData.labels,
+          datasets: [{
+            label: 'Reports',
+            data: dailyData.data,
+            backgroundColor: '#10B981',
+            borderRadius: 4,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: false,
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                stepSize: 1,
+              },
+            },
+          },
+        }
+      });
+    }
+
     return () => {
       if (executorChartInstance.current) {
         executorChartInstance.current.destroy();
@@ -185,12 +256,15 @@ export function Charts() {
       if (hourlyChartInstance.current) {
         hourlyChartInstance.current.destroy();
       }
+      if (dailyChartInstance.current) {
+        dailyChartInstance.current.destroy();
+      }
     };
-  }, [executorData, hourlyData]);
+  }, [executorData, hourlyData, dailyData]);
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card>
           <CardHeader>
             <CardTitle>Executor Distribution</CardTitle>
@@ -207,12 +281,20 @@ export function Charts() {
             <Skeleton className="h-64 w-full" />
           </CardContent>
         </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Reports per Day (Last 7 Days)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-64 w-full" />
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Executor Chart */}
       <Card data-testid="executor-chart">
         <CardHeader>
@@ -256,6 +338,26 @@ export function Charts() {
             </span>
             <span className="text-muted-foreground">
               Average: {Math.round(hourlyData.data.reduce((a, b) => a + b, 0) / 24)} reports/hour
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Daily Chart */}
+      <Card data-testid="daily-chart">
+        <CardHeader>
+          <CardTitle>Reports per Day (Last 7 Days)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="relative h-64 mb-4">
+            <canvas ref={dailyChartRef}></canvas>
+          </div>
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">
+              Total: {dailyData.data.reduce((a, b) => a + b, 0)} reports
+            </span>
+            <span className="text-muted-foreground">
+              Average: {Math.round(dailyData.data.reduce((a, b) => a + b, 0) / 7)} reports/day
             </span>
           </div>
         </CardContent>
